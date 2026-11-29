@@ -19,14 +19,14 @@ internal sealed class WindowsWindowPalette(string directory)
     ];
     private static readonly int[] Indices = Colors.Select(color => color.Index).ToArray();
 
-    private sealed record Backup(bool Contrast, int[] RuntimeColors, string?[] RegistryColors, int[] LastColors);
+    private sealed record Backup(bool Contrast, int[] RuntimeColors, string?[] RegistryColors, int[] LastColors,
+        bool Pending = false, int[]? PreviousApplied = null);
     internal readonly record struct Palette(int Background, int Text, int Accent, int AccentText);
 
     internal bool IsApplied()
     {
         var backup = Load();
-        return backup is not null && ContrastEnabled() && GetSysColor(5) == backup.LastColors[1]
-            && GetSysColor(8) == backup.LastColors[3] && GetSysColor(13) == backup.LastColors[6];
+        return backup is not null && ContrastEnabled() && Matches(backup.LastColors);
     }
 
     internal bool HasBackup => File.Exists(backupPath);
@@ -37,7 +37,7 @@ internal sealed class WindowsWindowPalette(string directory)
         var desired = PaletteColors(palette);
         var previous = Load();
         bool enabled = ContrastEnabled();
-        if (previous is not null && !IsApplied())
+        if (previous is not null && (!enabled || !Matches(previous.LastColors)))
         {
             Restore();
             previous = null;
@@ -47,7 +47,7 @@ internal sealed class WindowsWindowPalette(string directory)
         var runtime = Indices.Select(GetSysColor).ToArray();
         var persisted = Colors.Select(color => key.GetValue(color.Name) as string).ToArray();
         var original = previous ?? new Backup(enabled, runtime, persisted, desired);
-        var next = original with { LastColors = desired };
+        var next = original with { LastColors = desired, Pending = true, PreviousApplied = previous?.LastColors };
         DataFiles.Write(backupPath, next);
         try
         {
@@ -56,6 +56,7 @@ internal sealed class WindowsWindowPalette(string directory)
             for (int index = 0; index < Colors.Length; index++)
                 key.SetValue(Colors[index].Name, Rgb(desired[index]), RegistryValueKind.String);
             if (!IsApplied()) throw new IOException("Windows не подтвердила цвета фона и текста.");
+            DataFiles.Write(backupPath, next with { Pending = false, PreviousApplied = null });
         }
         catch
         {
@@ -77,12 +78,16 @@ internal sealed class WindowsWindowPalette(string directory)
     {
         var backup = Load();
         if (backup is null) return;
-        bool ours = IsApplied();
+        bool ours = ContrastEnabled() && (Matches(backup.LastColors) ||
+            backup.PreviousApplied is { } previous && Matches(previous) ||
+            backup.Pending && !backup.Contrast && backup.PreviousApplied is null);
         using var key = Registry.CurrentUser.CreateSubKey(ColorsKey);
         for (int index = 0; index < Colors.Length; index++)
         {
             var name = Colors[index].Name;
-            if (Equals(key.GetValue(name), Rgb(backup.LastColors[index])))
+            var current = key.GetValue(name);
+            if (Equals(current, Rgb(backup.LastColors[index])) ||
+                backup.PreviousApplied is { } previousColors && Equals(current, Rgb(previousColors[index])))
                 Put(key, name, backup.RegistryColors[index]);
         }
         if (ours)
@@ -100,10 +105,14 @@ internal sealed class WindowsWindowPalette(string directory)
         if (saved.RuntimeColors is null || saved.RuntimeColors.Length != Colors.Length ||
             saved.RegistryColors is null || saved.RegistryColors.Length != Colors.Length ||
             saved.LastColors is null || saved.LastColors.Length != Colors.Length ||
-            saved.RuntimeColors.Concat(saved.LastColors).Any(color => color < 0 || color > 0xffffff))
+            saved.PreviousApplied is { } previous && previous.Length != Colors.Length ||
+            saved.RuntimeColors.Concat(saved.LastColors).Concat(saved.PreviousApplied ?? []).Any(color => color < 0 || color > 0xffffff))
             throw new InvalidDataException("Резервная копия цветов Windows повреждена. Исходный файл сохранён.");
         return saved;
     }
+
+    private static bool Matches(int[] colors) => GetSysColor(5) == colors[1] &&
+        GetSysColor(8) == colors[3] && GetSysColor(13) == colors[6];
 
     internal static Palette Preview(WallpaperColors colors)
     {
@@ -171,10 +180,6 @@ internal sealed class WindowsWindowPalette(string directory)
     }
 
     internal static bool ContrastEnabled() => (ReadContrast().Flags & HighContrastOn) != 0;
-    internal static void UseStandardTheme()
-    {
-        if (ContrastEnabled()) ToggleContrast(false);
-    }
 
     private static HighContrast ReadContrast()
     {

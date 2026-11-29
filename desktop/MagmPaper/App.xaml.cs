@@ -17,12 +17,18 @@ public partial class App : Application
     private WallpaperService? wallpapers;
     private AppearanceService? appearance;
     private MainWindow? manager;
+    private Task taskbarStartup = Task.CompletedTask;
     private bool quitting, ownsMutex;
     private const string Instance = @"Local\MagmPaper.Native.1";
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--restore-theme", var token])
+        {
+            RestoreAfterCrash(token);
+            return;
+        }
         bool testing = e.Args.Contains("--smoke-test");
         if (testing)
         {
@@ -36,6 +42,12 @@ public partial class App : Application
             if (!testing)
             {
                 mutex = new Mutex(true, Instance, out ownsMutex);
+                if (!ownsMutex) ownsMutex = TakeMutex(mutex, TimeSpan.Zero);
+                if (!ownsMutex && !e.Args.Contains("--quit"))
+                {
+                    if (EventWaitHandle.TryOpenExisting(Instance + ".Activate", out var existing)) existing.Dispose();
+                    else ownsMutex = TakeMutex(mutex, TimeSpan.FromSeconds(4));
+                }
                 if (!ownsMutex)
                 {
                     bool close = e.Args.Contains("--quit"), finished = !close;
@@ -54,7 +66,7 @@ public partial class App : Application
                     Shutdown(finished ? 0 : 1); return;
                 }
                 if (e.Args.Contains("--quit")) { Shutdown(); return; }
-                if (Process.GetProcessesByName("MagmPaper").Any(p => p.Id != Environment.ProcessId))
+                if (OtherAppRunning())
                     throw new IOException("Закройте прежнюю версию MagmPaper через трей → «Выход», затем запустите новую версию.");
                 activation = new EventWaitHandle(false, EventResetMode.AutoReset, Instance + ".Activate");
                 exit = new EventWaitHandle(false, EventResetMode.AutoReset, Instance + ".Exit");
@@ -62,6 +74,14 @@ public partial class App : Application
                 exitWait = ThreadPool.RegisterWaitForSingleObject(exit, (_, _) => Dispatcher.BeginInvoke(async () => await QuitAsync()), null, -1, false);
             }
             string directory = testing ? Path.Combine(Path.GetTempPath(), "MagmPaper-native-smoke-" + Guid.NewGuid()) : Library.MigrateDataDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+            var colors = new WindowsAppearanceLifetime(directory);
+            bool legacyPalette = false;
+            string? appearanceRecoveryError = null;
+            if (!testing && colors.HasPending)
+            {
+                try { legacyPalette = await Task.Run(colors.RecoverPrevious); }
+                catch (Exception error) { appearanceRecoveryError = error.Message; }
+            }
             Diagnostics.Trace("Load library");
             var library = new Library(directory);
             if (library.IsNew)
@@ -71,7 +91,9 @@ public partial class App : Application
             }
             wallpapers = new WallpaperService(library, Dispatcher); appearance = new AppearanceService(directory);
             Diagnostics.Trace("Create WPF window");
-            manager = new MainWindow(library, wallpapers, appearance, allowStartupChangelog: !testing); MainWindow = manager;
+            manager = new MainWindow(library, wallpapers, appearance, colors, legacyPalette, allowStartupChangelog: !testing);
+            MainWindow = manager;
+            if (appearanceRecoveryError is not null) manager.Status(appearanceRecoveryError, true);
             if (testing)
             {
                 AngleDevice.SoftwareForTests = true; Diagnostics.Trace("Show WPF window"); manager.Show();
@@ -92,7 +114,9 @@ public partial class App : Application
             menu.Items.Add("Выход", null, async (_, _) => await Dispatcher.InvokeAsync(() => QuitAsync()).Task.Unwrap());
             tray.ContextMenuStrip = menu; tray.DoubleClick += (_, _) => Dispatcher.Invoke(OpenManager);
             if (!e.Args.Contains("--autostart")) manager.Show();
-            wallpapers.RestoreOnStart(); _ = appearance.RestoreOnStartAsync();
+            manager.StartWindowsAppearance();
+            wallpapers.RestoreOnStart();
+            taskbarStartup = appearance.RestoreOnStartAsync();
         }
         catch (Exception error)
         {
@@ -109,15 +133,65 @@ public partial class App : Application
     private async Task QuitAsync(bool confirm = true, int code = 0)
     {
         if (quitting || (confirm && manager?.ConfirmExit() == false)) return; quitting = true;
+        if (manager is not null) { manager.Quitting = true; manager.IsEnabled = false; }
         wallpapers?.Dispose();
+        try
+        {
+            if (manager is not null)
+                await Task.WhenAll(taskbarStartup, manager.FinishTaskbarUpdatesAsync(), manager.CursorsPage.FinishUpdatesAsync());
+        }
+        catch (Exception error) { Diagnostics.Trace(error.Message); }
+        if (appearance is not null)
+            try { await appearance.ShutdownAsync(final: true); } catch (Exception error) { Diagnostics.Trace(error.Message); }
         if (manager is not null)
         {
-            manager.IsEnabled = false;
-            await Task.WhenAll(manager.FinishTaskbarUpdatesAsync(), manager.CursorsPage.FinishUpdatesAsync());
+            try { await manager.RestoreWindowsAppearanceAsync(); }
+            catch (Exception error) { Diagnostics.Trace(error.Message); }
+            manager.Close();
         }
-        if (appearance is not null) try { await appearance.ShutdownAsync(final: true); } catch { }
-        if (manager is not null) { manager.Quitting = true; manager.Close(); }
         AngleDevice.Shutdown(); tray?.Dispose();
+        Shutdown(code);
+    }
+
+    private static bool TakeMutex(Mutex guard, TimeSpan timeout)
+    {
+        try { return guard.WaitOne(timeout); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
+    private static string RestoreProcessMarker(int pid) => Instance + ".Restore." + pid;
+
+    private static bool OtherAppRunning()
+    {
+        var processes = Process.GetProcessesByName("MagmPaper");
+        try
+        {
+            foreach (var process in processes)
+            {
+                if (process.Id == Environment.ProcessId || process.HasExited) continue;
+                if (!EventWaitHandle.TryOpenExisting(RestoreProcessMarker(process.Id), out var marker)) return true;
+                marker.Dispose();
+            }
+            return false;
+        }
+        finally { foreach (var process in processes) process.Dispose(); }
+    }
+
+    private void RestoreAfterCrash(string token)
+    {
+        if (!Guid.TryParseExact(token, "N", out _)) { Shutdown(2); return; }
+        using var marker = new EventWaitHandle(false, EventResetMode.ManualReset, RestoreProcessMarker(Environment.ProcessId));
+        using var guard = new Mutex(false, Instance);
+        if (!TakeMutex(guard, TimeSpan.Zero)) { Shutdown(); return; }
+        int code = 0;
+        try
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagmPaper");
+            var colors = new WindowsAppearanceLifetime(directory, watch: false);
+            if (colors.IsOwnedBy(token)) colors.Restore();
+        }
+        catch (Exception error) { Diagnostics.Trace(error.Message); code = 1; }
+        finally { guard.ReleaseMutex(); }
         Shutdown(code);
     }
     protected override void OnExit(ExitEventArgs e)

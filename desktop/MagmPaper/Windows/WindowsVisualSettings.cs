@@ -13,6 +13,8 @@ internal static class WindowsVisualSettings
     private const uint GetMenu = 0x1002, SetMenu = 0x1003, GetFade = 0x1012, SetFade = 0x1013;
     private const uint UpdateProfile = 1, BroadcastChange = 2;
     private const uint GetWallpaper = 0x0073;
+    private static readonly object wallpaperCacheLock = new();
+    private static (string Path, long Length, DateTime Modified, WallpaperColors Palette)? wallpaperCache;
 
     internal enum MenuMotion { Off, Slide, Fade }
     internal readonly record struct Animations(bool ClientArea, bool Minimize, bool MenuEnabled, bool MenuFade)
@@ -86,7 +88,12 @@ internal static class WindowsVisualSettings
         if (!ReadPath(GetWallpaper, (uint)path.Capacity, path, 0) || path.Length == 0) return null;
         try
         {
-            using var input = File.OpenRead(path.ToString());
+            var file = new FileInfo(path.ToString());
+            var stamp = (file.FullName, file.Length, file.LastWriteTimeUtc);
+            lock (wallpaperCacheLock)
+                if (wallpaperCache is { } cached && (cached.Path, cached.Length, cached.Modified) == stamp)
+                    return cached.Palette;
+            using var input = file.OpenRead();
             var image = new BitmapImage();
             image.BeginInit();
             image.StreamSource = input;
@@ -98,7 +105,9 @@ internal static class WindowsVisualSettings
             var pixels = new byte[stride * bitmap.PixelHeight];
             bitmap.CopyPixels(pixels, stride, 0);
             for (int i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-            return WallpaperColors.FromRgba(pixels, bitmap.PixelWidth, bitmap.PixelHeight);
+            var palette = WallpaperColors.FromRgba(pixels, bitmap.PixelWidth, bitmap.PixelHeight);
+            lock (wallpaperCacheLock) wallpaperCache = (stamp.FullName, stamp.Length, stamp.LastWriteTimeUtc, palette);
+            return palette;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or ExternalException)
         {

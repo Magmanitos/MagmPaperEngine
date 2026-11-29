@@ -13,6 +13,7 @@ internal sealed class AppearanceService : IAsyncDisposable
     private readonly SemaphoreSlim serial = new(1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> pending = new();
     private Process? process;
+    private Task stopping = Task.CompletedTask;
     private int sequence;
     private string? loadError;
     private volatile bool terminating;
@@ -67,6 +68,7 @@ internal sealed class AppearanceService : IAsyncDisposable
     }
     private async Task StartAsync()
     {
+        await stopping;
         if (terminating) throw new ObjectDisposedException(nameof(AppearanceService));
         if (process is not null) return;
         if (!Available) throw new IOException("Нужна полная сборка MagmPaper для Windows 11 x64 с модулем панели.");
@@ -88,6 +90,7 @@ internal sealed class AppearanceService : IAsyncDisposable
         {
             while (await child.StandardOutput.ReadLineAsync() is { } line)
             {
+                if (!ReferenceEquals(process, child)) break;
                 if (line.Length > 65536) throw new IOException("Некорректный ответ модуля панели.");
                 using var data = JsonDocument.Parse(line); var root = data.RootElement;
                 int id = root.TryGetProperty("sequence", out var number) ? number.GetInt32() : 0;
@@ -103,11 +106,20 @@ internal sealed class AppearanceService : IAsyncDisposable
                 }
             }
         }
-        catch (Exception error) { Error = error.Message; }
+        catch (Exception error) { if (ReferenceEquals(process, child)) Error = error.Message; }
         finally
         {
-            foreach (var entry in pending.ToArray()) if (pending.TryRemove(entry.Key, out var request)) request.TrySetException(new IOException(Error ?? "Модуль панели завершился до подтверждения настроек."));
-            if (ReferenceEquals(process, child)) { process = null; Active = false; ActiveEffect = TaskbarIconEffect.Off; Changed?.Invoke(); }
+            if (ReferenceEquals(process, child))
+            {
+                foreach (var entry in pending.ToArray())
+                    if (pending.TryRemove(entry.Key, out var request))
+                        request.TrySetException(new IOException(Error ?? "Модуль панели завершился до подтверждения настроек."));
+                if (stopping.IsCompleted)
+                {
+                    Error ??= "Модуль панели задач завершился.";
+                    _ = ShutdownAsync();
+                }
+            }
         }
     }
     private async Task SendAsync(AppearanceSettings settings)
@@ -156,10 +168,15 @@ internal sealed class AppearanceService : IAsyncDisposable
         finally { serial.Release(); }
     }
     public async Task RestoreOnStartAsync() { if ((Settings.Enabled || Settings.Effect != TaskbarIconEffect.Off) && loadError is null) try { await ApplyAsync(Settings); } catch { } }
-    public async Task ShutdownAsync(bool final = false)
+    public Task ShutdownAsync(bool final = false)
     {
         if (final) terminating = true;
-        var child = process; if (child is null) return;
+        if (!stopping.IsCompleted || process is null) return stopping;
+        return stopping = StopAsync(process);
+    }
+
+    private async Task StopAsync(Process child)
+    {
         foreach (var entry in pending.ToArray()) if (pending.TryRemove(entry.Key, out var request)) request.TrySetCanceled();
         try
         {
@@ -168,7 +185,17 @@ internal sealed class AppearanceService : IAsyncDisposable
             catch (TimeoutException) { child.Kill(); await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)); }
         }
         catch (InvalidOperationException) { }
-        finally { if (ReferenceEquals(process, child)) process = null; Active = false; ActiveEffect = TaskbarIconEffect.Off; Changed?.Invoke(); }
+        finally
+        {
+            if (ReferenceEquals(process, child))
+            {
+                process = null;
+                Active = false;
+                ActiveEffect = TaskbarIconEffect.Off;
+                Changed?.Invoke();
+            }
+            child.Dispose();
+        }
     }
     public async ValueTask DisposeAsync() { await ShutdownAsync(final: true); }
 }

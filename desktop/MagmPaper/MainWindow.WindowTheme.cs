@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using MagmPaper.Windows;
 
@@ -10,20 +11,59 @@ namespace MagmPaper;
 
 public partial class MainWindow
 {
-    private readonly WindowsThemeSettings windowsTheme = new();
-    private readonly WindowsWindowPalette windowPalette;
+    private readonly WindowsAppearanceLifetime windowsAppearance;
+    private WindowsThemeSettings windowsTheme => windowsAppearance.Theme;
+    private WindowsWindowPalette windowPalette => windowsAppearance.Palette;
     private readonly SemaphoreSlim themeWrites = new(1);
     private bool fillingWindowsTheme, matchWindowsAccentToWallpaper;
+    private bool customWindowsPalette, applyWindowsAccent;
+    private Dictionary<WindowsThemeSettings.Option, bool> windowsThemeOptions = new();
     private string themeBackground = "#27253B", systemAccent = "#0078D4";
     private string? themeAccent;
     private WallpaperColors? themeWallpaperColors;
-    private int accentRequest, themeTaskbarMode;
+    private int accentRequest, themeTaskbarMode, pendingThemeNotification;
 
     private WallpaperColors ThemeColors => matchWindowsAccentToWallpaper && themeWallpaperColors is { } colors
         ? colors : new(themeBackground, themeAccent ?? systemAccent);
 
     private static string? ThemeHex(string? value) =>
         value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit) ? value : null;
+
+    internal void StartWindowsAppearance() => _ = RestoreWindowsAppearancePreferencesAsync();
+
+    private async Task RestoreWindowsAppearancePreferencesAsync()
+    {
+        if (!customWindowsPalette && !applyWindowsAccent && !matchWindowsAccentToWallpaper && windowsThemeOptions.Count == 0) return;
+        await themeWrites.WaitAsync();
+        try
+        {
+            if (Quitting) return;
+            systemAccent = windowsTheme.Read().Accent;
+            var colors = ThemeColors;
+            await Task.Run(() =>
+            {
+                if (customWindowsPalette || (applyWindowsAccent && !matchWindowsAccentToWallpaper) || windowsThemeOptions.Count != 0)
+                {
+                    windowsAppearance.Begin();
+                    windowsTheme.SetOptions(windowsThemeOptions);
+                    if (customWindowsPalette) windowPalette.Apply(colors);
+                    else if (applyWindowsAccent && !matchWindowsAccentToWallpaper) windowsTheme.SetAccent(colors.Second);
+                }
+            });
+            if (route == "windowTheme" && !Quitting) RefreshWindowsTheme();
+        }
+        catch (Exception error) { if (!Quitting) Status(error.Message, true); }
+        finally { themeWrites.Release(); }
+        if (matchWindowsAccentToWallpaper) await RefreshWindowsWallpaperAccentAsync();
+    }
+
+    internal async Task RestoreWindowsAppearanceAsync()
+    {
+        ++accentRequest;
+        await themeWrites.WaitAsync();
+        try { await Task.Run(windowsAppearance.Restore); }
+        finally { themeWrites.Release(); }
+    }
 
     private void RefreshWindowsTheme()
     {
@@ -84,18 +124,22 @@ public partial class MainWindow
         var colors = ThemeColors;
         await ApplyWindowsSettingAsync(() =>
         {
+            windowsAppearance.Begin();
             if (mode == 2) windowPalette.Apply(colors);
             else
             {
                 windowPalette.Restore();
-                WindowsWindowPalette.UseStandardTheme();
                 windowsTheme.Set(WindowsThemeSettings.Option.AppsLight, mode == 0);
             }
+        }, () =>
+        {
+            customWindowsPalette = mode == 2;
+            if (mode != 2) windowsThemeOptions[WindowsThemeSettings.Option.AppsLight] = mode == 0;
         });
     }
 
     private async void RestoreWindowsPaletteClick(object sender, RoutedEventArgs e) =>
-        await ApplyWindowsSettingAsync(windowPalette.Restore);
+        await ApplyWindowsSettingAsync(windowPalette.Restore, () => customWindowsPalette = false);
 
     private async void WindowsThemeOptionClick(object sender, RoutedEventArgs e)
     {
@@ -103,8 +147,16 @@ public partial class MainWindow
             toggle.Tag is not string tag || !Enum.TryParse(tag, out WindowsThemeSettings.Option option)) return;
         bool value = toggle.IsChecked == true;
         if (option is WindowsThemeSettings.Option.AppsLight or WindowsThemeSettings.Option.SystemLight) value = !value;
-        await ApplyWindowsSettingAsync(() => windowsTheme.Set(option, value));
+        await ApplyWindowsSettingAsync(() =>
+        {
+            windowsAppearance.Begin();
+            windowsTheme.Set(option, value);
+        }, () => windowsThemeOptions[option] = value);
     }
+
+    private async void ResetWindowsShellAccentClick(object sender, RoutedEventArgs e) =>
+        await ApplyWindowsSettingAsync(windowsTheme.ResetShellAccent,
+            () => windowsThemeOptions.Remove(WindowsThemeSettings.Option.ShellAccent));
 
     private async void WindowsAnimationClick(object sender, RoutedEventArgs e)
     {
@@ -122,18 +174,20 @@ public partial class MainWindow
         await ApplyWindowsSettingAsync(() => WindowsVisualSettings.SetMenuMotion(motion));
     }
 
-    private async Task ApplyWindowsSettingAsync(Action change) => await RunAsync(async () =>
+    private async Task ApplyWindowsSettingAsync(Action change, Action? save = null) => await RunAsync(async () =>
     {
         await themeWrites.WaitAsync();
         try
         {
+            if (Quitting) return;
             await Task.Run(change);
+            if (save is not null) { save(); SaveWindowPreferences(); }
             Status("Настройка Windows сохранена.");
         }
         finally
         {
             themeWrites.Release();
-            if (route == "windowTheme") RefreshWindowsTheme();
+            if (route == "windowTheme" && !Quitting) RefreshWindowsTheme();
         }
     });
 
@@ -171,11 +225,12 @@ public partial class MainWindow
     private Task ApplyCurrentColorsAsync()
     {
         var colors = ThemeColors;
-        return ApplyWindowsSettingAsync(() => ApplyThemeColors(colors));
+        return ApplyWindowsSettingAsync(() => ApplyThemeColors(colors), () => applyWindowsAccent = true);
     }
 
     private void ApplyThemeColors(WallpaperColors colors)
     {
+        windowsAppearance.Begin();
         if (windowPalette.IsApplied()) windowPalette.Apply(colors);
         else windowsTheme.SetAccent(colors.Second);
     }
@@ -183,7 +238,7 @@ public partial class MainWindow
     private async Task RefreshWindowsWallpaperAccentAsync()
     {
         int request = ++accentRequest;
-        if (!ready || !matchWindowsAccentToWallpaper) return;
+        if (Quitting || !matchWindowsAccentToWallpaper) return;
         WindowsAccentStatus.Text = "Подбираем цвета обоев…";
         try
         {
@@ -223,8 +278,14 @@ public partial class MainWindow
 
     private void ApplyLinkedTaskbarPalette()
     {
-        if (themeTaskbarMode == 0) return;
+        if (themeTaskbarMode == 0 || Quitting) return;
         var colors = ThemeColors;
+        if (!ready)
+        {
+            QueueAppearance(appearance.Settings with { Enabled = true, Glass = themeTaskbarMode == 2, Gradient = themeTaskbarMode == 1,
+                Color = colors.First, GlassColor = colors.Second, MatchWallpaperColors = false });
+            return;
+        }
         fillingAppearance = true;
         AppearanceEnabled.IsChecked = true;
         TaskbarMaterialInput.SelectedIndex = themeTaskbarMode;
@@ -246,13 +307,16 @@ public partial class MainWindow
     {
         if (e.Category is not (UserPreferenceCategory.Desktop or UserPreferenceCategory.General or
             UserPreferenceCategory.Accessibility or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)) return;
+        int notification = e.Category == UserPreferenceCategory.Desktop ? 2 : 1;
+        if (Interlocked.Or(ref pendingThemeNotification, notification) != 0) return;
         _ = Dispatcher.InvokeAsync(() =>
         {
+            int changes = Interlocked.Exchange(ref pendingThemeNotification, 0);
             if (Quitting) return;
-            if (e.Category == UserPreferenceCategory.Desktop && matchWindowsAccentToWallpaper)
+            if ((changes & 2) != 0 && matchWindowsAccentToWallpaper)
                 _ = RefreshWindowsWallpaperAccentAsync();
             if (route == "windowTheme" && !busy && themeWrites.CurrentCount != 0) RefreshWindowsTheme();
-        });
+        }, DispatcherPriority.Background);
     }
 
     private void OpenWindowsThemeSettingsClick(object sender, RoutedEventArgs e)

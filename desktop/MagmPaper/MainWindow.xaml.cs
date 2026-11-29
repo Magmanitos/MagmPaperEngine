@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private readonly AppearanceService appearance;
     private readonly SystemSettings? system;
     private readonly string uiFile;
+    private string initialRoute = "overview";
+    private string? savedUi;
     private readonly Views.WindowFrameBlur windowFrames = new();
     private Views.WindowBlurOptions windowBlur = new();
     private bool fillingWindowBlur;
@@ -33,6 +35,8 @@ public partial class MainWindow : Window
     private bool editing, dirty, filling, busy, ready;
     private bool fillingBehavior, fillingAppearance;
     private AppearanceSettings? pendingAppearance;
+    private (AppearanceSettings Settings, bool Automatic, bool Matched)? taskbarPreview;
+    private (Size Size, double Radius)? taskbarClip;
     private Border? taskbarSampleHover;
     private string taskbarColor = "#171923", glassColor = "#715CD4";
     private Task appearanceUpdates = Task.CompletedTask;
@@ -49,12 +53,15 @@ public partial class MainWindow : Window
     internal string CurrentRoute => route;
     private const string Sample = "precision mediump float;\nuniform float time;\nuniform vec2 resolution;\nuniform vec2 mouse;\n\nvoid main() {\n    vec2 uv = gl_FragCoord.xy / resolution;\n    gl_FragColor = vec4(uv, 0.5 + 0.5 * sin(time), 1.0);\n}\n";
 
-    internal MainWindow(Library library, WallpaperService wallpapers, AppearanceService appearance, bool allowStartupChangelog)
+    internal MainWindow(Library library, WallpaperService wallpapers, AppearanceService appearance,
+        WindowsAppearanceLifetime windowsAppearance, bool legacyPalette, bool allowStartupChangelog)
     {
         this.library = library; this.wallpapers = wallpapers; this.appearance = appearance;
         this.allowStartupChangelog = allowStartupChangelog;
         uiFile = Path.Combine(library.DirectoryPath, "ui.json");
-        windowPalette = new(library.DirectoryPath);
+        this.windowsAppearance = windowsAppearance;
+        customWindowsPalette = legacyPalette;
+        LoadWindowPreferences();
         InitializeComponent();
         SystemEvents.UserPreferenceChanged += WindowSystemPreferenceChanged;
         TrackWindowFrame(this);
@@ -85,29 +92,11 @@ public partial class MainWindow : Window
             if (ready) return; ready = true;
             Height = Math.Min(Height, SystemParameters.WorkArea.Height - 24); Width = Math.Min(Width, SystemParameters.WorkArea.Width - 24);
             FillPreferences(); FillAppearance();
-            string saved = "overview";
-            try
-            {
-                if (File.Exists(uiFile))
-                {
-                    var preferences = JsonNode.Parse(File.ReadAllText(uiFile));
-                    saved = preferences?["route"]?.GetValue<string>() ?? saved;
-                    showUpdateNotesOnStartup = preferences?["showUpdateNotesOnStartup"]?.GetValue<bool>() ?? true;
-                    lightTheme = preferences?["lightTheme"]?.GetValue<bool>() ?? false;
-                    windowBlur = preferences?["windowBlur"]?.Deserialize<Views.WindowBlurOptions>(DataFiles.Json)?.Normalize() ?? new();
-                    matchWindowsAccentToWallpaper = preferences?["matchWindowsAccentToWallpaper"]?.GetValue<bool>() ?? false;
-                    themeBackground = ThemeHex(preferences?["themeBackground"]?.GetValue<string>()) ?? themeBackground;
-                    themeAccent = ThemeHex(preferences?["themeAccent"]?.GetValue<string>());
-                    themeTaskbarMode = Math.Clamp(preferences?["themeTaskbarMode"]?.GetValue<int>() ?? 0, 0, 2);
-                }
-            }
-            catch { }
             ShowUpdateNotesInput.IsChecked = showUpdateNotesOnStartup;
             ThemeInput.IsChecked = !lightTheme;
             if (lightTheme) ApplyTheme();
             FillWindowBlur();
-            if (matchWindowsAccentToWallpaper) _ = RefreshWindowsWallpaperAccentAsync();
-            Navigate(saved, refreshWallpapers: false);
+            Navigate(initialRoute, refreshWallpapers: false);
             await RunAsync(RefreshLibraryAsync);
         };
         ContentRendered += ShowStartupNotes;
@@ -127,6 +116,7 @@ public partial class MainWindow : Window
         wallpapers.Changed += () => { ShowPlayback(); RenderGallery(); };
         wallpapers.PaletteSourceChanged += () =>
         {
+            if (Quitting) return;
             var current = ready ? ReadAppearance() : appearance.Settings;
             if (current.UsesWallpaperColors()) QueueAppearance(current);
             if (matchWindowsAccentToWallpaper) _ = RefreshWindowsWallpaperAccentAsync();
@@ -179,8 +169,40 @@ public partial class MainWindow : Window
     private void SaveWindowPreferences()
     {
         windowBlurSaveTimer.Stop();
-        try { DataFiles.Write(uiFile, new { route, showUpdateNotesOnStartup, windowBlur, matchWindowsAccentToWallpaper, themeBackground, themeAccent, themeTaskbarMode, lightTheme }); }
+        try
+        {
+            var next = JsonSerializer.Serialize(new { route = ready ? route : initialRoute, showUpdateNotesOnStartup,
+                windowBlur, matchWindowsAccentToWallpaper, themeBackground, themeAccent, themeTaskbarMode,
+                customWindowsPalette, applyWindowsAccent, windowsThemeOptions, lightTheme }, DataFiles.Json);
+            if (next == savedUi) return;
+            DataFiles.Replace(uiFile, next);
+            savedUi = next;
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Status(error.Message, true); }
+    }
+
+    private void LoadWindowPreferences()
+    {
+        try
+        {
+            if (!File.Exists(uiFile)) return;
+            savedUi = File.ReadAllText(uiFile, DataFiles.Utf8);
+            var preferences = JsonNode.Parse(savedUi);
+            initialRoute = preferences?["route"]?.GetValue<string>() ?? initialRoute;
+            showUpdateNotesOnStartup = preferences?["showUpdateNotesOnStartup"]?.GetValue<bool>() ?? true;
+            lightTheme = preferences?["lightTheme"]?.GetValue<bool>() ?? false;
+            windowBlur = preferences?["windowBlur"]?.Deserialize<Views.WindowBlurOptions>(DataFiles.Json)?.Normalize() ?? new();
+            matchWindowsAccentToWallpaper = preferences?["matchWindowsAccentToWallpaper"]?.GetValue<bool>() ?? false;
+            themeBackground = ThemeHex(preferences?["themeBackground"]?.GetValue<string>()) ?? themeBackground;
+            themeAccent = ThemeHex(preferences?["themeAccent"]?.GetValue<string>());
+            themeTaskbarMode = Math.Clamp(preferences?["themeTaskbarMode"]?.GetValue<int>() ?? 0, 0, 2);
+            customWindowsPalette = preferences?["customWindowsPalette"]?.GetValue<bool>() ?? customWindowsPalette;
+            applyWindowsAccent = preferences?["applyWindowsAccent"]?.GetValue<bool>() ?? false;
+            var options = preferences?["windowsThemeOptions"]?.Deserialize<Dictionary<WindowsThemeSettings.Option, bool>>(DataFiles.Json);
+            if (options is not null)
+                windowsThemeOptions = options.Where(option => Enum.IsDefined(option.Key)).ToDictionary();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
     }
     private void ThemeChanged(object sender, RoutedEventArgs e)
     {
@@ -673,6 +695,10 @@ public partial class MainWindow : Window
         bool automatic = value.UsesWallpaperColors();
         bool matched = automatic && appearance.MatchedColors is not null;
         value = value.WithWallpaperColors(appearance.MatchedColors);
+        var previous = taskbarPreview?.Settings;
+        var preview = (value, automatic, matched);
+        if (taskbarPreview == preview) return;
+        taskbarPreview = preview;
         ColorValue.Text = value.Color;
         GlassColorValue.Text = value.GlassColor;
         ColorButton.IsEnabled = GlassColorButton.IsEnabled = !matched;
@@ -680,8 +706,8 @@ public partial class MainWindow : Window
         WallpaperColorsStatus.Text = matched ? "Цвета из активных обоев." : "Ручные цвета, пока оттенки обоев недоступны.";
         var color = (Color)ColorConverter.ConvertFromString(value.Color);
         var end = (Color)ColorConverter.ConvertFromString(value.GlassColor);
-        ColorSwatch.Background = new SolidColorBrush(color);
-        GlassSwatch.Background = new SolidColorBrush(end);
+        if (previous?.Color != value.Color) ColorSwatch.Background = new SolidColorBrush(color);
+        if (previous?.GlassColor != value.GlassColor) GlassSwatch.Background = new SolidColorBrush(end);
         GlassColors.Visibility = value.Glass || value.Gradient ? Visibility.Visible : Visibility.Collapsed;
         GlassOutlineInput.Visibility = value.Glass ? Visibility.Visible : Visibility.Collapsed;
         TaskbarSample.Height = value.Height;
@@ -695,19 +721,24 @@ public partial class MainWindow : Window
             TaskbarGlassLayer.Configure(color, end, glassRadius, value.GlassOutline);
             ClipTaskbarGlass();
         }
-        else
+        else if (previous is null || previous.Color != value.Color || previous.GlassColor != value.GlassColor ||
+            previous.Opacity != value.Opacity || previous.Glass || previous.Gradient != value.Gradient)
         {
             color.A = (byte)((value.Opacity * 255 + 50) / 100);
             end.A = color.A;
             TaskbarSample.Background = value.Gradient ? new LinearGradientBrush(color, end, 0) : new SolidColorBrush(color);
         }
         WidgetsSample.Visibility = value.HideWidgets ? Visibility.Collapsed : Visibility.Visible;
-        foreach (Border button in TaskbarSampleIcons.Children)
+        if (previous?.Button != value.Button || previous?.Icon != value.Icon)
         {
-            button.Width = value.Button;
-            if (button.Child is Border icon) icon.Width = icon.Height = value.Icon;
+            foreach (Border button in TaskbarSampleIcons.Children)
+            {
+                button.Width = value.Button;
+                if (button.Child is Border icon) icon.Width = icon.Height = value.Icon;
+            }
         }
-        UpdateTaskbarSampleEffects(value.Effect);
+        if (previous?.Effect != value.Effect || previous?.Height != value.Height || previous?.Icon != value.Icon ||
+            previous?.Enabled != value.Enabled) UpdateTaskbarSampleEffects(value.Effect);
     }
 
     private void TaskbarGlassSizeChanged(object sender, SizeChangedEventArgs e) => ClipTaskbarGlass();
@@ -715,7 +746,12 @@ public partial class MainWindow : Window
     private void ClipTaskbarGlass()
     {
         double radius = TaskbarSample.CornerRadius.TopLeft;
-        TaskbarGlassArea.Clip = new RectangleGeometry(new Rect(TaskbarGlassArea.RenderSize), radius, radius);
+        var next = (TaskbarGlassArea.RenderSize, radius);
+        if (taskbarClip == next) return;
+        var clip = new RectangleGeometry(new Rect(next.RenderSize), radius, radius);
+        clip.Freeze();
+        TaskbarGlassArea.Clip = clip;
+        taskbarClip = next;
     }
 
     private void SetTaskbarSampleHover(Border? hovered)
@@ -805,6 +841,7 @@ public partial class MainWindow : Window
     }
     private void QueueAppearance(AppearanceSettings? settings = null)
     {
+        if (Quitting) return;
         var value = settings ?? ReadAppearance();
         if (ready) UpdateTaskbarPreview(value);
         pendingAppearance = value;

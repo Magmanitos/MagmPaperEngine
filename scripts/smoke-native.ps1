@@ -1,5 +1,54 @@
 param([string]$Application = "$PSScriptRoot/../artifacts/native/MagmPaper.exe")
 $ErrorActionPreference = 'Stop'
+
+function Wait-ColorSession([scriptblock]$condition, [string]$failure) {
+  $limit = [System.Diagnostics.Stopwatch]::StartNew()
+  while (-not (& $condition)) {
+    if ($limit.Elapsed.TotalSeconds -ge 18) { throw $failure }
+    Start-Sleep -Milliseconds 80
+  }
+}
+
+function Test-ColorSession([string]$exe) {
+  $data = Join-Path $env:APPDATA 'MagmPaper'
+  if (Test-Path -LiteralPath $data) { throw 'Color session test requires a clean MagmPaper profile' }
+  $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+  $name = 'ColorPrevalence'
+  $original = (Get-Item -LiteralPath $registry).GetValue($name)
+  $enabled = $original -ne 1
+  $expected = [int]$enabled
+  $journal = Join-Path $data 'windows-colors-session.json'
+  $ownerPath = Join-Path $data 'windows-appearance-owner'
+  $owner = $null
+  New-Item -ItemType Directory -Path $data | Out-Null
+  try {
+    @{windowsThemeOptions = @{ShellAccent = $enabled}} | ConvertTo-Json |
+      Set-Content -LiteralPath (Join-Path $data 'ui.json') -Encoding utf8NoBOM
+    foreach ($forced in @($false, $true)) {
+      $owner = Start-Process -FilePath $exe -ArgumentList '--autostart' -PassThru
+      Wait-ColorSession {
+        (Test-Path -LiteralPath $journal) -and ((Get-Item -LiteralPath $registry).GetValue($name) -eq $expected)
+      } 'Windows color did not apply during background startup'
+      if ($forced) { $owner.Kill() }
+      else {
+        $quit = Start-Process -FilePath $exe -ArgumentList '--quit' -PassThru
+        if (-not $quit.WaitForExit(30000) -or $quit.ExitCode -ne 0) { throw 'Tray exit did not complete' }
+      }
+      if (-not $owner.WaitForExit(30000)) { throw 'App did not exit during the color test' }
+      Wait-ColorSession {
+        -not (Test-Path -LiteralPath $ownerPath) -and -not (Test-Path -LiteralPath $journal) -and
+          ((Get-Item -LiteralPath $registry).GetValue($name) -eq $original)
+      } "Windows color was not restored after exit (forced: $forced)"
+    }
+    Write-Output '::notice::System colors were restored after both tray exit and forced process termination.'
+  } finally {
+    if ($null -ne $owner -and -not $owner.HasExited) { $owner.Kill(); $owner.WaitForExit() }
+    if ($null -eq $original) { Remove-ItemProperty -LiteralPath $registry -Name $name -ErrorAction SilentlyContinue }
+    else { Set-ItemProperty -LiteralPath $registry -Name $name -Value $original }
+    Remove-Item -LiteralPath $data -Recurse -Force
+  }
+}
+
 try {
 $report = Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts/smoke'
 New-Item -ItemType Directory -Path $report -Force | Out-Null
@@ -26,6 +75,7 @@ $result = Get-Content (Join-Path $report 'report.json') -Raw | ConvertFrom-Json
 if (-not $result.passed) { throw 'Native app did not confirm validation' }
 Get-Content (Join-Path $report 'report.json') -Raw | Write-Output
 Write-Output ('::notice::Native WPF/GLSL passed. Working set: {0:N1} MiB; idle CPU: {1:N1} ms over {2:N0} ms; {3} checks.' -f ($result.workingSetBytes/1MB), $result.idleCpuMilliseconds, $result.idleSampleMilliseconds, $result.tests.Count)
+if ($env:GITHUB_ACTIONS -eq 'true') { Test-ColorSession $Application }
 
 } catch {
   $message = ($_ | Out-String).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')

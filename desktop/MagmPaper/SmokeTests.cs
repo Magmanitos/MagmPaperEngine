@@ -100,6 +100,8 @@ internal static class SmokeTests
         const string personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         const string explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
         string path = @"Software\MagmPaperTestTheme-" + Guid.NewGuid().ToString("N");
+        string journalDirectory = Path.Combine(window.Library.DirectoryPath, "color-journal-test");
+        Directory.CreateDirectory(journalDirectory);
         try
         {
             using var profile = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
@@ -109,22 +111,37 @@ internal static class SmokeTests
                 previous[28] = 0x87;
                 accent.SetValue("AccentPalette", previous);
             }
-            var settings = new WindowsThemeSettings(profile);
+            var settings = new WindowsThemeSettings(profile, journalDirectory);
             settings.Set(WindowsThemeSettings.Option.AppsLight, false);
             settings.Set(WindowsThemeSettings.Option.Transparency, false);
             settings.Set(WindowsThemeSettings.Option.WindowAccent, true);
             settings.SetAccent("#A13B75");
             Assert(settings.Read() == new WindowsThemeState(false, true, false, true, false, "#A13B75"),
                 "Windows appearance writes did not preserve the other options");
-            using var modes = profile.OpenSubKey(personalize);
+            using var modes = profile.OpenSubKey(personalize)!;
             using var accentReadback = profile.OpenSubKey(explorer);
             var palette = (byte[]?)accentReadback?.GetValue("AccentPalette");
-            Assert(modes?.GetValue("AppsUseLightTheme") is 0 && modes.GetValue("SystemUsesLightTheme") is null &&
+            Assert(modes.GetValue("AppsUseLightTheme") is 0 && modes.GetValue("SystemUsesLightTheme") is null &&
                 palette is { Length: 32 } && palette[28] == 0x87 && palette[8] > palette[12] && palette[16] < palette[12] &&
                 accentReadback?.GetValue("AccentColorMenu") is unchecked((int)0xff753ba1),
                 "Windows accent palette or registry encoding was incorrect");
+            settings.SetAccent("#52A4C6");
+            using (var system = profile.OpenSubKey(personalize, writable: true)!)
+                system.SetValue("EnableTransparency", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            var recovery = new WindowsThemeSettings(profile, journalDirectory);
+            recovery.Restore();
+            Assert(!recovery.HasChanges && recovery.Read() == new WindowsThemeState(true, true, true, false, false, "#000000"),
+                "recovery did not restore the previous accent and theme");
+            Assert(modes.GetValue("AppsUseLightTheme") is null && modes.GetValue("EnableTransparency") is 1 &&
+                ((byte[]?)accentReadback?.GetValue("AccentPalette"))?[28] == 0x87 &&
+                accentReadback?.GetValue("AccentColorMenu") is null,
+                "recovery must preserve external changes and restore absent keys and exact palette bytes");
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+            Directory.Delete(journalDirectory, recursive: true);
+        }
 
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
         try
@@ -172,7 +189,7 @@ internal static class SmokeTests
             Assert(ReferenceEquals(window.WindowTitleBar.Background, window.FindResource("ChromeBrush")),
                 "the custom system palette changed the MagmPaper chrome");
         }
-        finally { await Task.Run(windowsPalette.Restore); }
+        finally { await window.RestoreWindowsAppearanceAsync(); }
         Assert(WindowsWindowPalette.ContrastEnabled() == oldContrast && WindowsWindowPalette.GetSysColor(5) == oldBackground
             && WindowsWindowPalette.GetSysColor(8) == oldText && !windowsPalette.HasBackup,
             "disabling the custom theme did not restore the original Windows colors");

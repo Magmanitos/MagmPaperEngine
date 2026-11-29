@@ -286,6 +286,8 @@
          <CheckBox x:Name="WindowsWindowAccentInput" Tag="WindowAccent" Click="WindowsThemeOptionClick" Content="Акцент на заголовках и границах окон"/>
          <CheckBox x:Name="WindowsShellAccentInput" Tag="ShellAccent" Click="WindowsThemeOptionClick" Content="Акцент в «Пуске» и на панели задач"
                    ToolTip="Доступно в тёмном режиме Windows"/>
+         <Button Content="Сбросить цвет «Пуска» и панели задач" Click="ResetWindowsShellAccentClick" HorizontalAlignment="Left" Margin="0,8,0,0"
+                 ToolTip="Вернуть стандартный цвет оболочки Windows после обновления со старой версии MagmPaper"/>
          <WrapPanel Margin="0,12,0,0">
           <Button Content="Темы Windows ↗" Tag="ms-settings:themes" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>
           <Button Content="Цвета Windows ↗" Tag="ms-settings:colors" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>

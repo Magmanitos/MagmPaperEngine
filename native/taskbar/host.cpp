@@ -7,6 +7,8 @@
 #include <thread>
 #include <mutex>
 #include <memory>
+#include <iterator>
+#include <string_view>
 
 using namespace magm;
 namespace {
@@ -152,8 +154,41 @@ void CALLBACK shellEvent(HWINEVENTHOOK,DWORD eventId,HWND bar,LONG object,LONG,D
     wchar_t name[64]{};GetClassNameW(bar,name,64);
     if(eventId==EVENT_OBJECT_CREATE&&(!wcscmp(name,MainBarClass)||!wcscmp(name,SecondaryBarClass))) PostMessageW(window,Attach,0,0);
 }
+
+int watchColors(wchar_t const* pidText,wchar_t const* tokenText) {
+    wchar_t* end=nullptr;
+    DWORD pid=wcstoul(pidText,&end,10);
+    std::wstring_view token(tokenText);
+    if(!pid||*end||token.size()!=32||token.find_first_not_of(L"0123456789abcdef")!=std::wstring_view::npos) return 2;
+    HANDLE owner=OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    if(!owner) return 3;
+    std::wstring eventName=L"Local\\MagmPaper.Colors."+std::wstring(token);
+    HANDLE restored=OpenEventW(SYNCHRONIZE,FALSE,eventName.c_str());
+    if(!restored) {CloseHandle(owner);return 3;}
+    wchar_t image[32768]{};
+    DWORD length=static_cast<DWORD>(std::size(image));
+    bool valid=QueryFullProcessImageNameW(owner,0,image,&length)!=FALSE;
+    std::wstring_view fullPath(image,valid?length:0);
+    auto separator=fullPath.find_last_of(L"\\/");
+    if(!valid||separator==std::wstring_view::npos||_wcsicmp(image+separator+1,L"MagmPaper.exe")!=0) {
+        CloseHandle(restored);CloseHandle(owner);return 3;
+    }
+    std::cout<<"watching"<<std::endl;
+    HANDLE waits[]{restored,owner};
+    DWORD result=WaitForMultipleObjects(2,waits,FALSE,INFINITE);
+    CloseHandle(restored);CloseHandle(owner);
+    if(result==WAIT_OBJECT_0) return 0;
+    if(result!=WAIT_OBJECT_0+1) return 4;
+    std::wstring command=L"\""+std::wstring(fullPath)+L"\" --restore-theme "+std::wstring(token);
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION process{};
+    if(!CreateProcessW(image,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&startup,&process)) return 5;
+    CloseHandle(process.hThread);CloseHandle(process.hProcess);
+    return 0;
+}
 }
 int wmain(int argc,wchar_t** argv) {
+    if(argc==4&&!wcscmp(argv[1],L"--watch-colors")) return watchColors(argv[2],argv[3]);
     if(argc!=3||wcscmp(argv[1],L"--parent")) return 2;
     wchar_t* end=nullptr;DWORD parentId=wcstoul(argv[2],&end,10);if(!parentId||*end) return 2;
     parent=OpenProcess(SYNCHRONIZE,FALSE,parentId);if(!parent) return 3;
