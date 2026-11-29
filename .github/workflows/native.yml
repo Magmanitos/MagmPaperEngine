@@ -67,7 +67,7 @@ jobs:
             exit $code
           }
       - name: Test real WPF UI and GLSL rendering
-        run: ./scripts/smoke-native.ps1
+        run: ./scripts/smoke-native.ps1 -CheckColorSession
       - name: Diagnose native runtime crash
         if: failure()
         shell: pwsh

@@ -1,4 +1,7 @@
-param([string]$Application = "$PSScriptRoot/../artifacts/native/MagmPaper.exe")
+param(
+  [string]$Application = "$PSScriptRoot/../artifacts/native/MagmPaper.exe",
+  [switch]$CheckColorSession
+)
 $ErrorActionPreference = 'Stop'
 
 function Wait-ColorSession([scriptblock]$condition, [string]$failure) {
@@ -80,7 +83,7 @@ $result = Get-Content (Join-Path $report 'report.json') -Raw | ConvertFrom-Json
 if (-not $result.passed) { throw 'Native app did not confirm validation' }
 Get-Content (Join-Path $report 'report.json') -Raw | Write-Output
 Write-Output ('::notice::Native WPF/GLSL passed. Working set: {0:N1} MiB; idle CPU: {1:N1} ms over {2:N0} ms; {3} checks.' -f ($result.workingSetBytes/1MB), $result.idleCpuMilliseconds, $result.idleSampleMilliseconds, $result.tests.Count)
-if ($env:GITHUB_ACTIONS -eq 'true') { Test-ColorSession $Application }
+if ($CheckColorSession -and $env:GITHUB_ACTIONS -eq 'true') { Test-ColorSession $Application }
 
 } catch {
   $message = ($_ | Out-String).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
