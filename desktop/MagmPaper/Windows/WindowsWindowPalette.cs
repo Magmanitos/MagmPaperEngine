@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -20,7 +21,7 @@ internal sealed class WindowsWindowPalette(string directory)
     private static readonly int[] Indices = Colors.Select(color => color.Index).ToArray();
 
     private sealed record Backup(bool Contrast, int[] RuntimeColors, string?[] RegistryColors, int[] LastColors,
-        bool Pending = false, int[]? PreviousApplied = null);
+        bool Pending = false, int[]? PreviousApplied = null, bool Restoring = false);
     internal readonly record struct Palette(int Background, int Text, int Accent, int AccentText);
 
     internal bool IsApplied()
@@ -78,9 +79,10 @@ internal sealed class WindowsWindowPalette(string directory)
     {
         var backup = Load();
         if (backup is null) return;
-        bool ours = ContrastEnabled() && (Matches(backup.LastColors) ||
+        bool ours = backup.Restoring || ContrastEnabled() && (Matches(backup.LastColors) ||
             backup.PreviousApplied is { } previous && Matches(previous) ||
             backup.Pending && !backup.Contrast && backup.PreviousApplied is null);
+        if (ours && !backup.Restoring) DataFiles.Write(backupPath, backup with { Restoring = true });
         using var key = Registry.CurrentUser.CreateSubKey(ColorsKey);
         for (int index = 0; index < Colors.Length; index++)
         {
@@ -92,8 +94,9 @@ internal sealed class WindowsWindowPalette(string directory)
         }
         if (ours)
         {
-            if (ContrastEnabled() != backup.Contrast) ToggleContrast(backup.Contrast);
+            ToggleContrast(backup.Contrast);
             SetColors(backup.RuntimeColors);
+            if (!Matches(backup.RuntimeColors)) throw new IOException("Windows не подтвердила восстановление цветов.");
         }
         File.Delete(backupPath);
     }
@@ -190,10 +193,23 @@ internal sealed class WindowsWindowPalette(string directory)
 
     private static void ToggleContrast(bool enabled)
     {
-        var data = ReadContrast();
-        data.Flags = enabled ? data.Flags | HighContrastOn : data.Flags & ~HighContrastOn;
-        if (!SystemParametersInfo(SetHighContrast, data.Size, ref data, 3)) throw new Win32Exception();
-        if (ContrastEnabled() != enabled) throw new IOException("Windows не подтвердила смену контрастной темы.");
+        // Windows can accept the request before its theme service finishes applying it.
+        // Keep the color backup until the requested mode and the original colors are visible.
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var data = ReadContrast();
+            if (((data.Flags & HighContrastOn) != 0) == enabled) return;
+            data.Flags = enabled ? data.Flags | HighContrastOn : data.Flags & ~HighContrastOn;
+            if (!SystemParametersInfo(SetHighContrast, data.Size, ref data, 3)) throw new Win32Exception();
+            var timer = Stopwatch.StartNew();
+            while (true)
+            {
+                if (ContrastEnabled() == enabled) return;
+                if (timer.Elapsed >= TimeSpan.FromSeconds(3)) break;
+                Thread.Sleep(40);
+            }
+        }
+        throw new IOException("Windows не подтвердила смену контрастной темы.");
     }
 
     [StructLayout(LayoutKind.Sequential)]

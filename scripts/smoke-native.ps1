@@ -15,6 +15,7 @@ function Test-ColorSession([string]$exe) {
   $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
   $name = 'ColorPrevalence'
   $original = (Get-Item -LiteralPath $registry).GetValue($name)
+  $originalMode = (Get-Item -LiteralPath $registry).GetValue('SystemUsesLightTheme')
   $enabled = $original -ne 1
   $expected = [int]$enabled
   $journal = Join-Path $data 'windows-colors-session.json'
@@ -22,12 +23,13 @@ function Test-ColorSession([string]$exe) {
   $owner = $null
   New-Item -ItemType Directory -Path $data | Out-Null
   try {
-    @{windowsThemeOptions = @{ShellAccent = $enabled}} | ConvertTo-Json |
+    @{windowsThemeOptions = @{SystemLight = $false; ShellAccent = $enabled}} | ConvertTo-Json |
       Set-Content -LiteralPath (Join-Path $data 'ui.json') -Encoding utf8NoBOM
     foreach ($forced in @($false, $true)) {
       $owner = Start-Process -FilePath $exe -ArgumentList '--autostart' -PassThru
       Wait-ColorSession {
-        (Test-Path -LiteralPath $journal) -and ((Get-Item -LiteralPath $registry).GetValue($name) -eq $expected)
+        (Test-Path -LiteralPath $journal) -and ((Get-Item -LiteralPath $registry).GetValue($name) -eq $expected) -and
+          ((Get-Item -LiteralPath $registry).GetValue('SystemUsesLightTheme') -eq 0)
       } 'Windows color did not apply during background startup'
       if ($forced) { $owner.Kill() }
       else {
@@ -37,7 +39,8 @@ function Test-ColorSession([string]$exe) {
       if (-not $owner.WaitForExit(30000)) { throw 'App did not exit during the color test' }
       Wait-ColorSession {
         -not (Test-Path -LiteralPath $ownerPath) -and -not (Test-Path -LiteralPath $journal) -and
-          ((Get-Item -LiteralPath $registry).GetValue($name) -eq $original)
+          ((Get-Item -LiteralPath $registry).GetValue($name) -eq $original) -and
+          ((Get-Item -LiteralPath $registry).GetValue('SystemUsesLightTheme') -eq $originalMode)
       } "Windows color was not restored after exit (forced: $forced)"
     }
     Write-Output '::notice::System colors were restored after both tray exit and forced process termination.'
@@ -45,6 +48,8 @@ function Test-ColorSession([string]$exe) {
     if ($null -ne $owner -and -not $owner.HasExited) { $owner.Kill(); $owner.WaitForExit() }
     if ($null -eq $original) { Remove-ItemProperty -LiteralPath $registry -Name $name -ErrorAction SilentlyContinue }
     else { Set-ItemProperty -LiteralPath $registry -Name $name -Value $original }
+    if ($null -eq $originalMode) { Remove-ItemProperty -LiteralPath $registry -Name 'SystemUsesLightTheme' -ErrorAction SilentlyContinue }
+    else { Set-ItemProperty -LiteralPath $registry -Name 'SystemUsesLightTheme' -Value $originalMode }
     Remove-Item -LiteralPath $data -Recurse -Force
   }
 }
