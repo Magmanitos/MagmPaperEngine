@@ -11,7 +11,7 @@
   <Grid>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   ScrollChanged="ViewportChanged" SizeChanged="ViewportResized">
-      <ItemsControl x:Name="Tiles">
+      <ItemsControl x:Name="Tiles" VerticalAlignment="Top">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Columns="{Binding Columns, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
@@ -23,7 +23,7 @@
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="8"
                     MouseEnter="TileEnter" MouseLeave="TileLeave">
               <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Border x:Name="Screen" Height="{Binding PreviewHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CornerRadius="7" Background="#141421" ClipToBounds="True">
                   <Grid>

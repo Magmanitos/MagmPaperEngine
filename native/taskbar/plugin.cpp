@@ -22,6 +22,7 @@ const UINT stopMessage=RegisterWindowMessageW(StopMessage);
 constexpr UINT Revisit=WM_APP+44;
 constexpr UINT_PTR RevisitTimer=0x4d47;
 constexpr UINT_PTR GeometryTimer=0x4d48;
+constexpr UINT_PTR RestoreTimer=0x4d49;
 constexpr UINT GeometryRetryInterval=60;
 constexpr ULONGLONG GeometryRetryWindow=360;
 const CLSID TapClass={0x0476aa92,0x2461,0x4c27,{0xb2,0xe2,0x86,0x6f,0x66,0x92,0x42,0x09}};
@@ -41,6 +42,7 @@ struct Context {
     std::unordered_map<InstanceHandle,PendingElement> pending;
     Settings settings{};
     ULONGLONG geometryDeadline=0;
+    ULONGLONG restorationDeadline=0;
     bool revisitQueued=false;
     com_ptr<DiagnosticsLifetime> lifetime;
     std::vector<InstanceHandle> releases;
@@ -74,16 +76,18 @@ bool initialize(DWORD host=0) {
     },nullptr,INFINITE,WT_EXECUTEONLYONCE);
     return true;
 }
-void restoreWorkArea(Bar& bar) {
-    if(!bar.changedWork) return;
+bool restoreWorkArea(Bar& bar) {
+    if(!bar.changedWork) return true;
     MONITORINFO info{sizeof(info)};
-    if(GetMonitorInfoW(MonitorFromWindow(bar.window,MONITOR_DEFAULTTONEAREST),&info)&&EqualRect(&info.rcWork,&bar.writtenWork)) {
+    if(!GetMonitorInfoW(MonitorFromWindow(bar.window,MONITOR_DEFAULTTONEAREST),&info)) return false;
+    if(EqualRect(&info.rcWork,&bar.writtenWork)) {
         APPBARDATA data{sizeof(data)};data.hWnd=bar.window;
         auto restored=restoredWorkArea(info.rcWork,info.rcMonitor,GetDpiForWindow(bar.window),
             bar.original.bottom-bar.original.top,bar.originalDpi,(SHAppBarMessage(ABM_GETSTATE,&data)&ABS_AUTOHIDE)!=0);
-        SystemParametersInfoW(SPI_SETWORKAREA,0,&restored,SPIF_SENDCHANGE);
+        if(!SystemParametersInfoW(SPI_SETWORKAREA,0,&restored,SPIF_SENDCHANGE)) return false;
     }
     bar.changedWork=false;
+    return true;
 }
 void workArea(Bar& bar,const RECT& desired) {
 #ifdef MAGM_HARNESS
@@ -146,14 +150,18 @@ LONG resizeBars(Context& ctx,bool enabled,LONG* failure=nullptr) {
             }
             workArea(bar,target);
         } else {
-            restoreWorkArea(bar);
+            bool workRestored=restoreWorkArea(bar);
+            if(!workRestored) fail(ERROR_RETRY);
             int height=MulDiv(bar.original.bottom-bar.original.top,dpi,bar.originalDpi);
             int y=info.rcMonitor.bottom-height;
-            if(autoHide) y=resizedAutoHideTop(actual,info.rcMonitor.bottom,y,dpi);
-            if(!SetWindowPos(bar.window,nullptr,info.rcMonitor.left,y,info.rcMonitor.right-info.rcMonitor.left,height,SWP_NOZORDER|SWP_NOACTIVATE)) {
-                fail(GetLastError());continue;
+            RECT target{actual.left,y,actual.right,info.rcMonitor.bottom};
+            if(!matchesBarGeometry(actual,target,autoHide)) {
+                if(autoHide) y=resizedAutoHideTop(actual,info.rcMonitor.bottom,y,dpi);
+                if(!SetWindowPos(bar.window,nullptr,actual.left,y,actual.right-actual.left,height,SWP_NOZORDER|SWP_NOACTIVATE)||
+                   !GetWindowRect(bar.window,&actual)) {fail(GetLastError());continue;}
+                if(!matchesBarGeometry(actual,target,autoHide)) {fail(ERROR_RETRY);continue;}
             }
-            bar.resized=false;
+            bar.resized=!workRestored;
         }
     }
     return errors;
@@ -187,7 +195,7 @@ void update(Context& ctx) {
     }
     refreshIconEffects();
     LONG geometryError=0;errors+=resizeBars(ctx,value.enabled!=0,&geometryError);
-    if(!code&&geometryError==ERROR_RETRY&&value.enabled) {
+    if(!code&&geometryError==ERROR_RETRY) {
         auto now=GetTickCount64();
         if(!ctx.geometryDeadline) ctx.geometryDeadline=now+GeometryRetryWindow;
         // Explorer can finish an appbar or XAML layout pass after SetWindowPos.
@@ -281,13 +289,20 @@ LRESULT CALLBACK contextProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp) 
             if(refresh) update(*ctx);return 0;
         }
         if(message==updateMessage||(message==WM_TIMER&&wp==GeometryTimer)) {update(*ctx);return 0;}
-        if(message==stopMessage) {
+        if(message==stopMessage||(message==WM_TIMER&&wp==RestoreTimer)) {
             stopping=true;
-            KillTimer(window,RevisitTimer);
-            KillTimer(window,GeometryTimer);
-            ctx->settings.enabled=0;
-            restoreElements(*ctx);
-            resizeBars(*ctx,false);
+            if(!ctx->restorationDeadline) {
+                KillTimer(window,RevisitTimer);
+                KillTimer(window,GeometryTimer);
+                ctx->settings.enabled=0;
+                ctx->restorationDeadline=GetTickCount64()+2000;
+            }
+            LONG errors=restoreElements(*ctx);
+            LONG geometryError=0;
+            errors+=resizeBars(*ctx,false,&geometryError);
+            if(errors&&GetTickCount64()<ctx->restorationDeadline&&SetTimer(window,RestoreTimer,GeometryRetryInterval,nullptr)) return 0;
+            KillTimer(window,RestoreTimer);
+            InterlockedExchange(&ctx->slot->errorCode,errors?(geometryError?geometryError:E_FAIL):0);
             for(auto& bar:ctx->bars) RemoveWindowSubclass(bar.window,barProcedure,1);
             ctx->elements.clear();ctx->pending.clear();
             if(ctx->lifetime) for(auto id:ctx->releases) ctx->lifetime->UnregisterInstance(id);

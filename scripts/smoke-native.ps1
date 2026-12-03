@@ -23,17 +23,27 @@ function Test-ColorSession([string]$exe) {
   $expected = [int]$enabled
   $journal = Join-Path $data 'windows-colors-session.json'
   $ownerPath = Join-Path $data 'windows-appearance-owner'
+  $taskbarRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+  $taskbarName = 'TaskbarAl'
+  $originalAlignment = (Get-Item -LiteralPath $taskbarRegistry).GetValue($taskbarName)
+  $alignment = [int]($originalAlignment -eq 0)
+  $taskbarJournal = Join-Path $data 'taskbar-behavior-session.json'
   $owner = $null
   New-Item -ItemType Directory -Path $data | Out-Null
   try {
     @{windowsThemeOptions = @{SystemLight = $false; ShellAccent = $enabled}} | ConvertTo-Json |
       Set-Content -LiteralPath (Join-Path $data 'ui.json') -Encoding utf8NoBOM
+    @{alignment = $alignment} | ConvertTo-Json |
+      Set-Content -LiteralPath (Join-Path $data 'taskbar-behavior.json') -Encoding utf8NoBOM
     foreach ($forced in @($false, $true)) {
       $owner = Start-Process -FilePath $exe -ArgumentList '--autostart' -PassThru
       Wait-ColorSession {
         (Test-Path -LiteralPath $journal) -and ((Get-Item -LiteralPath $registry).GetValue($name) -eq $expected) -and
           ((Get-Item -LiteralPath $registry).GetValue('SystemUsesLightTheme') -eq 0)
       } 'Windows color did not apply during background startup'
+      Wait-ColorSession {
+        (Test-Path -LiteralPath $taskbarJournal) -and ((Get-Item -LiteralPath $taskbarRegistry).GetValue($taskbarName) -eq $alignment)
+      } 'Taskbar alignment did not apply during background startup'
       if ($forced) { $owner.Kill() }
       else {
         $quit = Start-Process -FilePath $exe -ArgumentList '--quit' -PassThru
@@ -45,14 +55,20 @@ function Test-ColorSession([string]$exe) {
           ((Get-Item -LiteralPath $registry).GetValue($name) -eq $original) -and
           ((Get-Item -LiteralPath $registry).GetValue('SystemUsesLightTheme') -eq $originalMode)
       } "Windows color was not restored after exit (forced: $forced)"
+      Wait-ColorSession {
+        -not (Test-Path -LiteralPath $taskbarJournal) -and
+          ((Get-Item -LiteralPath $taskbarRegistry).GetValue($taskbarName) -eq $originalAlignment)
+      } "Taskbar alignment was not restored after exit (forced: $forced)"
     }
-    Write-Output '::notice::System colors were restored after both tray exit and forced process termination.'
+    Write-Output '::notice::System colors and taskbar alignment were restored after both tray exit and forced process termination.'
   } finally {
     if ($null -ne $owner -and -not $owner.HasExited) { $owner.Kill(); $owner.WaitForExit() }
     if ($null -eq $original) { Remove-ItemProperty -LiteralPath $registry -Name $name -ErrorAction SilentlyContinue }
     else { Set-ItemProperty -LiteralPath $registry -Name $name -Value $original }
     if ($null -eq $originalMode) { Remove-ItemProperty -LiteralPath $registry -Name 'SystemUsesLightTheme' -ErrorAction SilentlyContinue }
     else { Set-ItemProperty -LiteralPath $registry -Name 'SystemUsesLightTheme' -Value $originalMode }
+    if ($null -eq $originalAlignment) { Remove-ItemProperty -LiteralPath $taskbarRegistry -Name $taskbarName -ErrorAction SilentlyContinue }
+    else { Set-ItemProperty -LiteralPath $taskbarRegistry -Name $taskbarName -Value $originalAlignment }
     Remove-Item -LiteralPath $data -Recurse -Force
   }
 }

@@ -5,12 +5,13 @@ namespace MagmPaper.Windows;
 internal sealed class WindowsAppearanceLifetime(string directory, bool watch = true)
 {
     private readonly string ownerFile = Path.Combine(directory, "windows-appearance-owner");
+    private readonly object gate = new();
     private EventWaitHandle? restored;
     private Process? watchdog;
     private bool started;
     internal WindowsThemeSettings Theme { get; } = new(directory: directory);
     internal WindowsWindowPalette Palette { get; } = new(directory);
-    internal bool HasPending => File.Exists(ownerFile) || Palette.HasBackup || Theme.HasChanges;
+    internal bool HasPending => File.Exists(ownerFile) || Palette.HasBackup || Theme.HasChanges || File.Exists(SystemSettings.SessionPath(directory));
 
     internal bool RecoverPrevious()
     {
@@ -21,8 +22,13 @@ internal sealed class WindowsAppearanceLifetime(string directory, bool watch = t
 
     internal void Begin()
     {
+        lock (gate) BeginLocked();
+    }
+
+    private void BeginLocked()
+    {
         if (started) return;
-        Restore();
+        RestoreLocked();
         var token = Guid.NewGuid().ToString("N");
         DataFiles.Replace(ownerFile, token);
         try
@@ -37,9 +43,9 @@ internal sealed class WindowsAppearanceLifetime(string directory, bool watch = t
                 start.ArgumentList.Add("--watch-colors");
                 start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 start.ArgumentList.Add(token);
-                watchdog = Process.Start(start) ?? throw new IOException("Не удалось запустить восстановление цветов Windows.");
+                watchdog = Process.Start(start) ?? throw new IOException("Не удалось запустить восстановление оформления Windows.");
                 if (watchdog.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult() != "watching")
-                    throw new IOException("Служба восстановления цветов Windows не ответила.");
+                    throw new IOException("Служба восстановления оформления Windows не ответила.");
             }
             started = true;
         }
@@ -59,8 +65,17 @@ internal sealed class WindowsAppearanceLifetime(string directory, bool watch = t
 
     internal void Restore()
     {
-        try { Palette.Restore(); }
-        finally { Theme.Restore(); }
+        lock (gate) RestoreLocked();
+    }
+
+    private void RestoreLocked()
+    {
+        try { SystemSettings.RestoreSession(directory); }
+        finally
+        {
+            try { Palette.Restore(); }
+            finally { Theme.Restore(); }
+        }
         File.Delete(ownerFile);
         restored?.Set();
         restored?.Dispose();

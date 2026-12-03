@@ -600,6 +600,16 @@ public partial class MainWindow : Window
         finally { FillPreferences(); } return Task.CompletedTask;
     });
     private SystemSettings PlatformSettings => system ?? throw new IOException("Не удалось прочитать резервные настройки панели. Исходный файл сохранён.");
+    internal Task StartTaskbarBehaviorAsync() => behaviorUpdate = RestoreTaskbarBehaviorOnStartAsync();
+
+    private async Task RestoreTaskbarBehaviorOnStartAsync()
+    {
+        if (system is null) return;
+        try { await system.ApplyOnStartAsync(windowsAppearance.Begin); }
+        catch (Exception error) { if (!Quitting) Status(error.Message, true); }
+        if (route == "taskbar" && !Quitting) FillBehavior();
+    }
+
     private void FillBehavior()
     {
         fillingBehavior = true;
@@ -626,7 +636,7 @@ public partial class MainWindow : Window
     }
     private void BehaviorChanged(object sender, RoutedEventArgs e)
     {
-        if (!ready || busy || fillingBehavior || sender is not FrameworkElement { Tag: string key }) return;
+        if (!ready || busy || Quitting || !behaviorUpdate.IsCompleted || fillingBehavior || sender is not FrameworkElement { Tag: string key }) return;
         JsonNode? value = sender switch
         {
             ComboBox { SelectedIndex: >= 0 } choice => JsonValue.Create(choice.SelectedIndex),
@@ -637,13 +647,13 @@ public partial class MainWindow : Window
         if (value is null) return;
         behaviorUpdate = RunAsync(async () =>
         {
-            try { Status(await PlatformSettings.ApplyAsync(key, value)); }
+            try { Status(await PlatformSettings.ApplyAsync(key, value, windowsAppearance.Begin)); }
             finally { FillBehavior(); }
         });
     }
     private void RestoreBehaviorClick(object sender, RoutedEventArgs e)
     {
-        if (busy) return;
+        if (busy || Quitting || !behaviorUpdate.IsCompleted) return;
         behaviorUpdate = RunAsync(async () =>
         {
             try { Status(await PlatformSettings.RestoreAsync()); }

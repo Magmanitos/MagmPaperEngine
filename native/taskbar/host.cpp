@@ -19,6 +19,7 @@ Shared* shared=nullptr;
 DWORD explorer=0;
 Settings desired{};
 bool connected=false,diagnosticsPending=false,closing=false;
+LONG shutdownError=0;
 ULONGLONG deadline=0;
 UINT taskbarCreated=0,attachMessage=0,updateMessage=0,stopMessage=0;
 constexpr UINT Configure=WM_APP+1,Attach=WM_APP+2,DiagnosticResult=WM_APP+3;
@@ -143,7 +144,11 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         if(wp==4) {
             bool done=true;
             if(shared) for(auto& slot:shared->slots) done&=slot.thread==0;
-            if(done||GetTickCount64()>deadline) {KillTimer(hwnd,4);event("stopped");DestroyWindow(hwnd);PostQuitMessage(0);}
+            if(done||GetTickCount64()>deadline) {
+                if(!done) shutdownError=WAIT_TIMEOUT;
+                else if(shared) for(auto& slot:shared->slots) if(slot.errorCode) {shutdownError=slot.errorCode;break;}
+                KillTimer(hwnd,4);event("stopped",0,shutdownError);DestroyWindow(hwnd);PostQuitMessage(0);
+            }
         }
         return 0;
     }
@@ -220,5 +225,5 @@ int wmain(int argc,wchar_t** argv) {
     MSG message{};while(GetMessageW(&message,nullptr,0,0)>0){TranslateMessage(&message);DispatchMessageW(&message);}
     if(hook) UnhookWinEvent(hook);
     // Terminating this process also wakes the module's independent restoration watchdog.
-    return 0;
+    return shutdownError?6:0;
 }

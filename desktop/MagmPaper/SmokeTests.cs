@@ -96,6 +96,12 @@ internal static class SmokeTests
         Assert(ReferenceEquals(window.WindowTitleBar.Background, window.FindResource("ChromeBrush")) &&
             System.Windows.Shell.WindowChrome.GetWindowChrome(window).CornerRadius.TopLeft == 0 && window.Opacity == 1,
             "the system appearance page restyled the MagmPaper window");
+        window.WindowsEffectsSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(window.WindowsEffectsSection.IsVisible && !window.WindowsColorsSection.IsVisible && !window.WindowsMotionSection.IsVisible,
+            "system effects must be grouped in their own section");
+        window.WindowsMotionSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(window.WindowsMotionSection.IsVisible && !window.WindowsEffectsSection.IsVisible,
+            "motion controls must be grouped in their own section");
 
         const string personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         const string explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
@@ -180,6 +186,7 @@ internal static class SmokeTests
         bool oldContrast = WindowsWindowPalette.ContrastEnabled();
         try
         {
+            window.WindowsColorsSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var preview = WindowsWindowPalette.Preview(new(window.WindowsBackgroundText.Text, window.WindowsAccentText.Text));
             window.WindowsBaseThemeInput.SelectedIndex = 2;
             await Until(() => !window.Busy, "the Windows palette did not finish applying");
@@ -309,6 +316,10 @@ internal static class SmokeTests
         await Until(() => !window.Busy && window.Gallery.Cards.Count > 0, "gallery did not load the collection");
         var firstCard = window.Gallery.Cards[0];
         await Until(() => firstCard.Still is not null, "gallery did not generate a GLSL thumbnail");
+        Assert(window.Gallery.Cards.Count == 1 &&
+            window.Gallery.Tiles.ItemContainerGenerator.ContainerFromItem(firstCard) is FrameworkElement wallpaperTile &&
+            wallpaperTile.ActualHeight > window.Gallery.PreviewHeight && wallpaperTile.ActualHeight < window.Gallery.PreviewHeight + 85,
+            "a single wallpaper card stretched to the viewport height");
         window.Gallery.StartHover(firstCard, window.Gallery);
         await Until(() => firstCard.Image is WriteableBitmap, "hover did not start the gallery renderer");
         window.Gallery.ClearHover();

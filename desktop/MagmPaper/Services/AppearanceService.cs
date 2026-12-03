@@ -61,7 +61,14 @@ internal sealed class AppearanceService : IAsyncDisposable
         for (int i = 0; i < names.Length; i++)
         {
             var path = Path.Combine(destination, names[i]);
-            if (!File.Exists(path)) { using var output = new FileStream(path, FileMode.CreateNew); output.Write(contents[i]); }
+            if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(contents[i])) continue;
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(temporary, contents[i]);
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally { File.Delete(temporary); }
             if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(contents[i])) throw new IOException("Копия модуля панели повреждена. Исходные файлы приложения не изменены.");
         }
         return Path.Combine(destination, names[0]);
@@ -95,6 +102,8 @@ internal sealed class AppearanceService : IAsyncDisposable
                 using var data = JsonDocument.Parse(line); var root = data.RootElement;
                 int id = root.TryGetProperty("sequence", out var number) ? number.GetInt32() : 0;
                 var kind = root.GetProperty("event").GetString();
+                if (kind == "stopped" && root.GetProperty("code").GetInt32() != 0)
+                    Diagnostics.Trace("Панель задач не подтвердила восстановление: " + root.GetRawText());
                 if (kind is "applied" or "error")
                 {
                     if (pending.TryRemove(id, out var request))

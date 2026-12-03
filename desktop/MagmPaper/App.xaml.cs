@@ -116,7 +116,7 @@ public partial class App : Application
             if (!e.Args.Contains("--autostart")) manager.Show();
             manager.StartWindowsAppearance();
             wallpapers.RestoreOnStart();
-            taskbarStartup = appearance.RestoreOnStartAsync();
+            taskbarStartup = RestoreTaskbarOnStartAsync();
         }
         catch (Exception error)
         {
@@ -128,6 +128,11 @@ public partial class App : Application
             else MessageBox.Show(error.Message + "\nИсходные файлы коллекции сохранены.", "MagmPaper", MessageBoxButton.OK, MessageBoxImage.Error);
             await QuitAsync(false, 1);
         }
+    }
+    private async Task RestoreTaskbarOnStartAsync()
+    {
+        await manager!.StartTaskbarBehaviorAsync();
+        if (!quitting) await appearance!.RestoreOnStartAsync();
     }
     private void OpenManager() { if (manager is null || quitting) return; manager.Show(); if (manager.WindowState == WindowState.Minimized) manager.WindowState = WindowState.Normal; manager.Activate(); }
     private async Task QuitAsync(bool confirm = true, int code = 0)

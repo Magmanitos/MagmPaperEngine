@@ -129,14 +129,34 @@ public partial class WallpaperGallery : UserControl, IDisposable
 
     private bool InViewport(Tile tile)
     {
-        if (Tiles.ItemContainerGenerator.ContainerFromItem(tile) is not FrameworkElement { IsVisible: true } element) return false;
+        return Tiles.ItemContainerGenerator.ContainerFromItem(tile) is FrameworkElement element && InViewport(element);
+    }
+
+    private bool InViewport(FrameworkElement element)
+    {
+        if (!element.IsVisible) return false;
         var bounds = element.TransformToAncestor(Scroller).TransformBounds(new Rect(element.RenderSize));
         return bounds.Height > 0 && bounds.Bottom > 0 && bounds.Top < Scroller.ViewportHeight;
     }
 
+    private Tile? NextVisibleThumbnail()
+    {
+        if (tiles.Length == 0 || Tiles.ActualHeight <= 0 || Scroller.ViewportHeight <= 0) return null;
+        int rows = (tiles.Length + Columns - 1) / Columns;
+        double rowHeight = Tiles.ActualHeight / rows;
+        int first = Math.Max(0, (int)(Scroller.VerticalOffset / rowHeight) - 1) * Columns;
+        int end = Math.Min(tiles.Length, ((int)Math.Ceiling((Scroller.VerticalOffset + Scroller.ViewportHeight) / rowHeight) + 1) * Columns);
+        for (int index = first; index < end; index++)
+        {
+            if (!tiles[index].Loaded && Tiles.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement element && InViewport(element))
+                return tiles[index];
+        }
+        return null;
+    }
+
     private async Task LoadThumbnailsAsync()
     {
-        while (active && tiles.FirstOrDefault(tile => !tile.Loaded && InViewport(tile)) is { } tile)
+        while (active && NextVisibleThumbnail() is { } tile)
         {
             tile.Loaded = true;
             try

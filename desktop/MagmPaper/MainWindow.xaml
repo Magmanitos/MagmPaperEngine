@@ -140,7 +140,7 @@
       </StackPanel><TextBlock Text="12:00" Foreground="#F4F0FF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" FontSize="12"/></Grid></Border></Grid></Viewbox><TextBlock Text="При включённом оформлении изменения сразу видны и на панели Windows." Style="{StaticResource Muted}" FontSize="11" Margin="0,10,0,0"/></StackPanel></Border>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}" VerticalAlignment="Top"><StackPanel>
-       <TextBlock Text="Поведение панели" FontSize="21" Margin="0,0,0,10"/><TextBlock Text="Настройки сохраняются в Windows и действуют после выхода из приложения." Style="{StaticResource Muted}" Margin="0,0,0,18"/>
+       <TextBlock Text="Поведение панели" FontSize="21" Margin="0,0,0,10"/><TextBlock Text="Настройки действуют во время работы MagmPaper. При выходе возвращаются прежние значения Windows." Style="{StaticResource Muted}" Margin="0,0,0,18"/>
        <TextBlock Text="Расположение кнопок"/><ComboBox x:Name="AlignmentInput" Tag="alignment" SelectionChanged="BehaviorChanged"><ComboBoxItem Content="Слева"/><ComboBoxItem Content="По центру"/></ComboBox>
        <TextBlock Text="Поиск"/><ComboBox x:Name="SearchInput" Tag="search" SelectionChanged="BehaviorChanged"><ComboBoxItem Content="Скрыт"/><ComboBoxItem Content="Значок"/><ComboBoxItem Content="Поле поиска"/><ComboBoxItem Content="Значок и подпись"/></ComboBox>
        <CheckBox x:Name="AutoHideInput" Tag="autoHide" Click="BehaviorChanged" Content="Автоматически скрывать панель"/><CheckBox x:Name="TaskViewInput" Tag="taskView" Click="BehaviorChanged" Content="Кнопка «Представление задач»"/>
@@ -214,19 +214,29 @@
     <ScrollViewer x:Name="WindowThemePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
      <StackPanel Margin="0,0,12,0">
       <TextBlock Text="Тема Windows" Style="{StaticResource Title}"/>
-      <Grid Margin="0,6,0,18">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" Padding="7" Margin="0,12,0,18">
+       <UniformGrid Columns="3">
+        <RadioButton x:Name="WindowsColorsSectionButton" Content="Цвета и палитра" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+                     Tag="colors" Click="WindowsThemeSectionClick" IsChecked="True" Margin="0"/>
+        <RadioButton x:Name="WindowsEffectsSectionButton" Content="Системные эффекты" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+                     Tag="effects" Click="WindowsThemeSectionClick" Margin="4,0"/>
+        <RadioButton x:Name="WindowsMotionSectionButton" Content="Анимации" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+                     Tag="motion" Click="WindowsThemeSectionClick" Margin="0"/>
+       </UniformGrid>
+      </Border>
+      <StackPanel x:Name="WindowsColorsSection">
+      <Grid Margin="0,0,0,16">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="7*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
         <StackPanel>
-         <TextBlock Text="Оформление окон" FontSize="21" Margin="0,0,0,12"/>
-         <TextBlock Text="Тема приложений"/>
+         <TextBlock Text="Тема приложений" FontSize="21" Margin="0,0,0,8"/>
          <ComboBox x:Name="WindowsBaseThemeInput" AutomationProperties.Name="Тема приложений" SelectionChanged="WindowsBaseThemeChanged">
           <ComboBoxItem Content="Светлая"/><ComboBoxItem Content="Тёмная"/><ComboBoxItem Content="Своя палитра"/>
           <ComboBoxItem x:Name="CurrentWindowsThemeOption" Content="Текущая тема Windows" Visibility="Collapsed" IsEnabled="False"/>
          </ComboBox>
          <TextBlock x:Name="WindowsCustomThemeHint" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,12" Visibility="Collapsed"
                     Text="Фон и выделения применяются к приложениям с поддержкой контрастных тем Windows."/>
-         <TextBlock Text="Источник цветов" Margin="0,4,0,0"/>
+         <TextBlock Text="Источник цветов" Margin="0,10,0,0"/>
          <ComboBox x:Name="WindowsPaletteSourceInput" AutomationProperties.Name="Источник цветов темы" SelectionChanged="WindowsPaletteSourceChanged">
           <ComboBoxItem Content="Вручную"/><ComboBoxItem Content="По обоям"/>
          </ComboBox>
@@ -239,7 +249,7 @@
             <TextBlock x:Name="WindowsBackgroundText"/>
            </StackPanel>
           </Button>
-          <TextBlock Text="Основной цвет" VerticalAlignment="Center"/>
+          <TextBlock Text="Цвет фона" VerticalAlignment="Center"/>
          </DockPanel>
          <DockPanel Margin="0,4,0,6">
           <Button x:Name="WindowsAccentButton" DockPanel.Dock="Right" Click="WindowsAccentClick"
@@ -253,37 +263,44 @@
           <TextBlock Text="Цвет выделения" VerticalAlignment="Center"/>
          </DockPanel>
          <TextBlock x:Name="WindowsAccentStatus" Style="{StaticResource Muted}" FontSize="12" Visibility="Collapsed" Margin="0,0,0,6"/>
-         <Button x:Name="RestoreWindowsPaletteButton" Content="Вернуть прежнюю тему" Click="RestoreWindowsPaletteClick"
+         <Button x:Name="RestoreWindowsPaletteButton" Content="Вернуть цвета окон Windows" Click="RestoreWindowsPaletteClick"
                  HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="Collapsed"/>
         </StackPanel>
        </Border>
        <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
         <StackPanel>
-         <TextBlock Text="Предпросмотр палитры" FontSize="21" Margin="0,0,0,12"/>
+         <TextBlock Text="Предпросмотр окна" FontSize="20" Margin="0,0,0,12"/>
          <Border x:Name="WindowsPaletteSample" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="15">
           <StackPanel>
-           <TextBlock x:Name="WindowsPaletteSampleText" Text="Цвет фона окна" FontWeight="SemiBold" Margin="0,0,0,12"/>
+           <TextBlock x:Name="WindowsPaletteSampleText" Text="Оформление окна" FontWeight="SemiBold" Margin="0,0,0,12"/>
            <Border x:Name="WindowsPaletteSampleSelection" CornerRadius="5" Padding="9,6" HorizontalAlignment="Left">
             <TextBlock x:Name="WindowsPaletteSampleAccentText" Text="Выбранный элемент"/>
            </Border>
           </StackPanel>
          </Border>
-         <TextBlock Text="Панель задач" Margin="0,16,0,0"/>
-         <ComboBox x:Name="WindowsTaskbarMaterialInput" AutomationProperties.Name="Материал панели задач из темы"
-                   SelectionChanged="WindowsThemeTaskbarChanged">
-          <ComboBoxItem Content="Отдельная настройка"/><ComboBoxItem Content="Градиент из палитры"/><ComboBoxItem Content="Стеклянный градиент из палитры"/>
-         </ComboBox>
-         <TextBlock Text="Градиент и стекло применяются к панели задач. Для окон используется сплошная заливка Windows."
-                    Style="{StaticResource Muted}" FontSize="12"/>
         </StackPanel>
        </Border>
       </Grid>
-      <Expander Header="Дополнительные параметры Windows" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,13">
-       <Border Style="{StaticResource Card}" Margin="0,9,0,0">
+       <Border Style="{StaticResource Card}">
         <StackPanel>
-         <CheckBox x:Name="WindowsSystemDarkInput" Tag="SystemLight" Click="WindowsThemeOptionClick" Content="Тёмный режим «Пуска» и панели задач"/>
+         <TextBlock Text="Цвета панели задач" FontSize="20" Margin="0,0,0,8"/>
+         <ComboBox x:Name="WindowsTaskbarMaterialInput" AutomationProperties.Name="Материал панели задач из темы"
+                   SelectionChanged="WindowsThemeTaskbarChanged">
+          <ComboBoxItem Content="Настраивать отдельно"/><ComboBoxItem Content="Градиент из палитры темы"/><ComboBoxItem Content="Стеклянный градиент из палитры темы"/>
+         </ComboBox>
+         <Button Content="Перейти к настройкам панели задач" Tag="taskbar" Click="NavigateClick"
+                 HorizontalAlignment="Left" Margin="0,4,0,0"/>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+      <Border x:Name="WindowsEffectsSection" Style="{StaticResource Card}" Visibility="Collapsed">
+        <StackPanel>
+         <TextBlock Text="Окна" FontSize="21" Margin="0,0,0,10"/>
          <CheckBox x:Name="WindowsTransparencyInput" Tag="Transparency" Click="WindowsThemeOptionClick" Content="Системные эффекты прозрачности"/>
          <CheckBox x:Name="WindowsWindowAccentInput" Tag="WindowAccent" Click="WindowsThemeOptionClick" Content="Акцент на заголовках и границах окон"/>
+         <Separator Margin="0,9,0,14" Background="{DynamicResource LineBrush}"/>
+         <TextBlock Text="Пуск и панель задач" FontSize="21" Margin="0,0,0,10"/>
+         <CheckBox x:Name="WindowsSystemDarkInput" Tag="SystemLight" Click="WindowsThemeOptionClick" Content="Тёмный режим оболочки"/>
          <CheckBox x:Name="WindowsShellAccentInput" Tag="ShellAccent" Click="WindowsThemeOptionClick" Content="Акцент в «Пуске» и на панели задач"
                    ToolTip="Доступно в тёмном режиме Windows"/>
          <Button Content="Сбросить цвет «Пуска» и панели задач" Click="ResetWindowsShellAccentClick" HorizontalAlignment="Left" Margin="0,8,0,0"
@@ -295,10 +312,9 @@
          </WrapPanel>
         </StackPanel>
        </Border>
-      </Expander>
-      <Expander Header="Анимации Windows" Foreground="{DynamicResource TextBrush}">
-       <Border Style="{StaticResource Card}" Margin="0,9,0,0">
+      <Border x:Name="WindowsMotionSection" Style="{StaticResource Card}" Visibility="Collapsed">
         <StackPanel>
+         <TextBlock Text="Движение интерфейса" FontSize="21" Margin="0,0,0,10"/>
          <CheckBox x:Name="WindowsAnimationsInput" Click="WindowsAnimationClick" Content="Анимации интерфейса, включая «Пуск»"/>
          <CheckBox x:Name="WindowsMinimizeAnimationsInput" Click="WindowsAnimationClick" Content="Анимация сворачивания и разворачивания окон"/>
          <TextBlock Text="Классические меню" Margin="0,10,0,0"/>
@@ -311,7 +327,6 @@
          </WrapPanel>
         </StackPanel>
        </Border>
-      </Expander>
      </StackPanel>
     </ScrollViewer>
     <views:CursorPage x:Name="CursorsPage" Visibility="Collapsed"/>

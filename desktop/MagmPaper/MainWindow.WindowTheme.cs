@@ -21,6 +21,7 @@ public partial class MainWindow
     private string themeBackground = "#27253B", systemAccent = "#0078D4";
     private string? themeAccent;
     private WallpaperColors? themeWallpaperColors;
+    private (WallpaperColors Colors, bool Custom, bool Light)? lastThemePreview;
     private int accentRequest, themeTaskbarMode, pendingThemeNotification;
 
     private WallpaperColors ThemeColors => matchWindowsAccentToWallpaper && themeWallpaperColors is { } colors
@@ -65,6 +66,15 @@ public partial class MainWindow
         finally { themeWrites.Release(); }
     }
 
+    private void WindowsThemeSectionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string section }) return;
+        WindowsColorsSection.Visibility = section == "colors" ? Visibility.Visible : Visibility.Collapsed;
+        WindowsEffectsSection.Visibility = section == "effects" ? Visibility.Visible : Visibility.Collapsed;
+        WindowsMotionSection.Visibility = section == "motion" ? Visibility.Visible : Visibility.Collapsed;
+        WindowThemePage.ScrollToTop();
+    }
+
     private void RefreshWindowsTheme()
     {
         fillingWindowsTheme = true;
@@ -104,8 +114,16 @@ public partial class MainWindow
 
     private void UpdateWindowsThemePreview(bool custom, bool light)
     {
-        static SolidColorBrush Brush(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+        static SolidColorBrush Brush(string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
         var colors = ThemeColors;
+        var next = (colors, custom, light);
+        if (lastThemePreview == next) return;
+        lastThemePreview = next;
         WindowsBackgroundText.Text = colors.First;
         WindowsAccentText.Text = colors.Second;
         WindowsBackgroundSwatch.Background = Brush(colors.First);

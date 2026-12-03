@@ -266,10 +266,16 @@ int main() try {
         require(!xaml::Hosting::ElementCompositionPreview::GetElementChildVisual(background)&&
             background.Fill().as<xaml::Media::SolidColorBrush>().Color().A==0,
             "zero opacity must remove the glass");
+        const int styledHeight=MulDiv(64,GetDpiForWindow(window),96);
+        const int defaultHeight=MulDiv(48,GetDpiForWindow(window),96);
+        auto originalHeight=[&]{RECT bounds{};return GetWindowRect(window,&bounds)&&bounds.bottom-bounds.top==defaultHeight;};
+        deferResizeAtHeight=styledHeight;
         host.send("12 0 64 40 52 1193046 25 1 8 0 0 0 1\n");host.applied(12);
         require(frame.Height()==48&&icon.Width()==24&&widgets.Visibility()==xaml::Visibility::Visible,"disable restores native XAML");
-        host.send("13 1 64 40 52 1193046 25 1 8 0 0 0 1\n");host.applied(13);host.crash();
-        until([&]{return frame.Height()==48&&icon.Width()==24;},"host crash did not restore XAML");
+        require(originalHeight()&&deferResizeAtHeight==0,"disable did not retry rejected shell height");
+        host.send("13 1 64 40 52 1193046 25 1 8 0 0 0 1\n");host.applied(13);
+        deferResizeAtHeight=styledHeight;host.crash();
+        until([&]{return frame.Height()==48&&icon.Width()==24&&originalHeight();},"host crash did not restore taskbar height and XAML");
         std::cout<<"PASS: helper attachment and crash restoration."<<std::endl;
     }
     {
