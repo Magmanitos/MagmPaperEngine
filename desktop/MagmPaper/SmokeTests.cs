@@ -96,10 +96,12 @@ internal static class SmokeTests
         Assert(ReferenceEquals(window.WindowTitleBar.Background, window.FindResource("ChromeBrush")) &&
             System.Windows.Shell.WindowChrome.GetWindowChrome(window).CornerRadius.TopLeft == 0 && window.Opacity == 1,
             "the system appearance page restyled the MagmPaper window");
-        window.WindowsEffectsSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.WindowsEffectsSectionButton.IsChecked = true;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Assert(window.WindowsEffectsSection.IsVisible && !window.WindowsColorsSection.IsVisible && !window.WindowsMotionSection.IsVisible,
             "system effects must be grouped in their own section");
-        window.WindowsMotionSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.WindowsMotionSectionButton.IsChecked = true;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Assert(window.WindowsMotionSection.IsVisible && !window.WindowsEffectsSection.IsVisible,
             "motion controls must be grouped in their own section");
 
@@ -186,7 +188,8 @@ internal static class SmokeTests
         bool oldContrast = WindowsWindowPalette.ContrastEnabled();
         try
         {
-            window.WindowsColorsSectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.WindowsColorsSectionButton.IsChecked = true;
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             var preview = WindowsWindowPalette.Preview(new(window.WindowsBackgroundText.Text, window.WindowsAccentText.Text));
             window.WindowsBaseThemeInput.SelectedIndex = 2;
             await Until(() => !window.Busy, "the Windows palette did not finish applying");

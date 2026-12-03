@@ -66,14 +66,7 @@ public partial class MainWindow
         finally { themeWrites.Release(); }
     }
 
-    private void WindowsThemeSectionClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string section }) return;
-        WindowsColorsSection.Visibility = section == "colors" ? Visibility.Visible : Visibility.Collapsed;
-        WindowsEffectsSection.Visibility = section == "effects" ? Visibility.Visible : Visibility.Collapsed;
-        WindowsMotionSection.Visibility = section == "motion" ? Visibility.Visible : Visibility.Collapsed;
-        WindowThemePage.ScrollToTop();
-    }
+    private void WindowsThemeSectionChecked(object sender, RoutedEventArgs e) => WindowThemePage?.ScrollToTop();
 
     private void RefreshWindowsTheme()
     {
