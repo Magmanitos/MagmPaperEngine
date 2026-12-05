@@ -11,19 +11,20 @@ internal static class WindowsVisualSettings
     private const uint GetClientAreaAnimation = 0x1042, SetClientAreaAnimation = 0x1043;
     private const uint GetMinimize = 0x0048, SetMinimize = 0x0049;
     private const uint GetMenu = 0x1002, SetMenu = 0x1003, GetFade = 0x1012, SetFade = 0x1013;
+    private const uint GetVisualEffects = 0x103e;
     private const uint UpdateProfile = 1, BroadcastChange = 2;
     private const uint GetWallpaper = 0x0073;
     private static readonly object wallpaperCacheLock = new();
     private static (string Path, long Length, DateTime Modified, WallpaperColors Palette)? wallpaperCache;
 
     internal enum MenuMotion { Off, Slide, Fade }
-    internal readonly record struct Animations(bool ClientArea, bool Minimize, bool MenuEnabled, bool MenuFade)
+    internal readonly record struct Animations(bool ClientArea, bool Minimize, bool MenuEnabled, bool MenuFade, bool VisualEffects)
     {
         internal MenuMotion Motion => MenuEnabled ? (MenuFade ? MenuMotion.Fade : MenuMotion.Slide) : MenuMotion.Off;
     }
 
     internal static Animations ReadAnimations() =>
-        new(ReadFlag(GetClientAreaAnimation), ReadMinimize(), ReadFlag(GetMenu), ReadFlag(GetFade));
+        new(ReadFlag(GetClientAreaAnimation), ReadMinimize(), ReadFlag(GetMenu), ReadFlag(GetFade), ReadFlag(GetVisualEffects));
 
     internal static void SetClientAnimations(bool enabled) =>
         ChangeFlag(GetClientAreaAnimation, SetClientAreaAnimation, enabled);
@@ -36,23 +37,36 @@ internal static class WindowsVisualSettings
         if (ReadMinimize() != enabled) throw new IOException("Windows не подтвердила анимацию сворачивания.");
     }
 
-    internal static void SetMenuMotion(MenuMotion motion) =>
-        SetMenuAnimations(motion != MenuMotion.Off, motion == MenuMotion.Off ? ReadFlag(GetFade) : motion == MenuMotion.Fade);
+    internal static void SetMenuMotion(MenuMotion motion)
+    {
+        if (motion == MenuMotion.Off) ChangeFlag(GetMenu, SetMenu, false);
+        else SetMenuAnimations(true, motion == MenuMotion.Fade);
+    }
 
     internal static void SetMenuAnimations(bool enabled, bool fade)
     {
-        bool previousFade = ReadFlag(GetFade);
+        bool previousEnabled = ReadFlag(GetMenu), previousFade = ReadFlag(GetFade);
         try
         {
-            ChangeFlag(GetFade, SetFade, fade);
-            ChangeFlag(GetMenu, SetMenu, enabled);
+            WriteMenuAnimations(enabled, fade);
         }
         catch
         {
-            try { ChangeFlag(GetFade, SetFade, previousFade); }
+            try { WriteMenuAnimations(previousEnabled, previousFade); }
             catch (Exception error) when (error is Win32Exception or IOException) { }
             throw;
         }
+    }
+
+    private static void WriteMenuAnimations(bool enabled, bool fade)
+    {
+        // Windows uses the fade flag only while the master menu-animation switch is on.
+        if (enabled || ReadFlag(GetFade) != fade)
+        {
+            ChangeFlag(GetMenu, SetMenu, true);
+            ChangeFlag(GetFade, SetFade, fade);
+        }
+        if (!enabled) ChangeFlag(GetMenu, SetMenu, false);
     }
 
     private static bool ReadFlag(uint action)

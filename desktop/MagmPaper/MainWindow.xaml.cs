@@ -34,19 +34,19 @@ public partial class MainWindow : Window
     private string? editingId;
     private bool editing, dirty, filling, busy, ready;
     private bool fillingBehavior, fillingAppearance;
-    private AppearanceSettings? pendingAppearance;
+    private AppearanceSettings? pendingAppearance, failedAppearance;
     private (AppearanceSettings Settings, bool Automatic, bool Matched)? taskbarPreview;
     private (Size Size, double Radius)? taskbarClip;
     private Border? taskbarSampleHover;
     private string taskbarColor = "#171923", glassColor = "#715CD4";
     private Task appearanceUpdates = Task.CompletedTask;
-    private Task behaviorUpdate = Task.CompletedTask;
+    private Task behaviorUpdate = Task.CompletedTask, behaviorRefresh = Task.CompletedTask;
     private Wallpaper? selected;
     private RenderSurface? loadedPreview;
     private string? loadedPreviewCode;
     private Wallpaper? loadedMediaPreview;
     internal bool Quitting { get; set; }
-    internal bool Busy => busy;
+    internal bool Busy => busy || updatingWindowsTheme;
     internal Library Library => library;
     internal RenderSurface? PreviewSurface => Preview.Surface;
     private bool DetailsOpen => WallpaperScroll.Visibility == Visibility.Visible;
@@ -160,7 +160,11 @@ public partial class MainWindow : Window
         NavOverview.IsChecked = route == "overview"; NavWallpapers.IsChecked = route == "wallpapers"; NavTaskbar.IsChecked = route == "taskbar"; NavSettings.IsChecked = route == "settings";
         SyncPreview();
         SaveWindowPreferences();
-        if (route == "taskbar") { FillBehavior(); UpdateAppearanceStatus(); }
+        if (route == "taskbar")
+        {
+            if (TaskbarBehaviorTab.IsChecked == true) RefreshBehavior();
+            UpdateAppearanceStatus();
+        }
         if (route == "windowTheme") RefreshWindowsTheme();
         if (route == "settings") FillPreferences();
         if (route == "cursors") CursorsPage.Refresh();
@@ -605,38 +609,102 @@ public partial class MainWindow : Window
     private async Task RestoreTaskbarBehaviorOnStartAsync()
     {
         if (system is null) return;
+        SetBehaviorControls(enabled: false);
         try { await system.ApplyOnStartAsync(windowsAppearance.Begin); }
-        catch (Exception error) { if (!Quitting) Status(error.Message, true); }
-        if (route == "taskbar" && !Quitting) FillBehavior();
+        catch (Exception error) { if (!Quitting) SetBehaviorStatus(error.Message, error: true); }
+        finally
+        {
+            if (route == "taskbar" && TaskbarBehaviorTab.IsChecked == true && !Quitting)
+            {
+                try { await ReadBehaviorAsync(); }
+                catch (Exception error) { if (!Quitting) SetBehaviorStatus(error.Message, error: true); }
+            }
+            SetBehaviorControls(enabled: true);
+        }
     }
 
-    private void FillBehavior()
+    private void TaskbarBehaviorTabChecked(object sender, RoutedEventArgs e)
     {
+        if (ready && route == "taskbar") RefreshBehavior();
+    }
+
+    private void SetBehaviorControls(bool enabled)
+    {
+        TaskbarBehaviorControls.IsEnabled = enabled;
+        RestoreTaskbarBehaviorButton.IsEnabled = enabled;
+    }
+
+    private void SetBehaviorStatus(string? message, bool error = false)
+    {
+        TaskbarBehaviorStatus.Text = message;
+        TaskbarBehaviorStatus.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        TaskbarBehaviorStatus.SetResourceReference(TextBlock.ForegroundProperty, error ? "ErrorBrush" : "MutedBrush");
+    }
+
+    private void RefreshBehavior()
+    {
+        if (!Quitting && behaviorUpdate.IsCompleted && behaviorRefresh.IsCompleted)
+            behaviorRefresh = RunBehaviorAsync();
+    }
+
+    private async Task ReadBehaviorAsync()
+    {
+        var (settings, legacy) = await Task.Run(() =>
+        {
+            var platform = PlatformSettings;
+            return (platform.ReadTaskbar(), platform.LegacyAvailable || platform.CanRestoreLegacy ? platform.ReadLegacy() : null);
+        });
+        if (Quitting) return;
         fillingBehavior = true;
         try
         {
-            var settings = PlatformSettings.ReadTaskbar();
-            AlignmentInput.SelectedIndex = settings.Alignment;
-            SearchInput.SelectedIndex = settings.Search;
-            AutoHideInput.IsChecked = settings.AutoHide;
+            AlignmentInput.SelectedIndex = settings.Alignment < AlignmentInput.Items.Count ? settings.Alignment : -1;
+            SearchInput.SelectedIndex = settings.Search < SearchInput.Items.Count ? settings.Search : -1;
+            AutoHideInput.IsEnabled = settings.AutoHide.HasValue;
+            AutoHideInput.IsChecked = settings.AutoHide == true;
             TaskViewInput.IsChecked = settings.TaskView;
-            LegacyPanel.Visibility = PlatformSettings.LegacyAvailable || PlatformSettings.CanRestoreLegacy ? Visibility.Visible : Visibility.Collapsed;
-            if (LegacyPanel.Visibility == Visibility.Visible)
+            LegacyPanel.Visibility = legacy is not null ? Visibility.Visible : Visibility.Collapsed;
+            if (legacy is not null)
             {
-                var legacy = PlatformSettings.ReadLegacy();
                 LegacyHeight.Value = legacy.Height;
                 LegacyIcon.Value = legacy.Icon;
                 LegacyButton.Value = legacy.Button;
                 LegacySmallIcon.Value = legacy.SmallIcon;
                 LegacySmallButton.Value = legacy.SmallButton;
             }
+            if (!settings.AutoHide.HasValue) SetBehaviorStatus("Автоскрытие недоступно, пока Проводник Windows не отвечает.", error: true);
         }
-        catch (Exception error) { Status(error.Message, true); }
         finally { fillingBehavior = false; }
     }
+
+    private async Task RunBehaviorAsync(Func<Task<string>>? change = null)
+    {
+        SetBehaviorControls(enabled: false);
+        SetBehaviorStatus(change is null ? null : "Обновляем параметры панели Windows…");
+        string? failure = null;
+        string? message = null;
+        try
+        {
+            if (change is not null) message = await change();
+        }
+        catch (Exception error) { failure = error.Message; }
+        try
+        {
+            if (!Quitting)
+            {
+                await ReadBehaviorAsync();
+                if (failure is not null) SetBehaviorStatus(failure, error: true);
+                else if (message is not null && AutoHideInput.IsEnabled) SetBehaviorStatus(message);
+            }
+        }
+        catch (Exception error) { if (!Quitting) SetBehaviorStatus(failure ?? error.Message, error: true); }
+        finally { SetBehaviorControls(enabled: true); }
+    }
+
     private void BehaviorChanged(object sender, RoutedEventArgs e)
     {
-        if (!ready || busy || Quitting || !behaviorUpdate.IsCompleted || fillingBehavior || sender is not FrameworkElement { Tag: string key }) return;
+        if (!ready || Quitting || !behaviorUpdate.IsCompleted || !behaviorRefresh.IsCompleted ||
+            fillingBehavior || sender is not FrameworkElement { Tag: string key }) return;
         JsonNode? value = sender switch
         {
             ComboBox { SelectedIndex: >= 0 } choice => JsonValue.Create(choice.SelectedIndex),
@@ -644,34 +712,40 @@ public partial class MainWindow : Window
             CheckBox toggle => JsonValue.Create(toggle.IsChecked == true ? 1 : 0),
             _ => null
         };
-        if (value is null) return;
-        behaviorUpdate = RunAsync(async () =>
-        {
-            try { Status(await PlatformSettings.ApplyAsync(key, value, windowsAppearance.Begin)); }
-            finally { FillBehavior(); }
-        });
+        if (value is not null) behaviorUpdate = RunBehaviorAsync(() => PlatformSettings.ApplyAsync(key, value, windowsAppearance.Begin));
     }
+
     private void RestoreBehaviorClick(object sender, RoutedEventArgs e)
     {
-        if (busy || Quitting || !behaviorUpdate.IsCompleted) return;
-        behaviorUpdate = RunAsync(async () =>
-        {
-            try { Status(await PlatformSettings.RestoreAsync()); }
-            finally { FillBehavior(); }
-        });
+        if (!Quitting && behaviorUpdate.IsCompleted && behaviorRefresh.IsCompleted)
+            behaviorUpdate = RunBehaviorAsync(() => PlatformSettings.RestoreAsync());
     }
 
     private void UpdateAppearanceStatus()
     {
-        AppearanceStatus.Text = pendingAppearance is not null ? "Обновление оформления…"
-            : appearance.Error ?? (appearance.Active && appearance.ActiveEffect != TaskbarIconEffect.Off ? "Оформление и анимация значков включены."
-            : appearance.Active ? "Оформление MagmPaper включено."
+        bool busy = pendingAppearance is not null || appearance.Applying || appearance.Connecting;
+        bool failed = !busy && appearance.Error is not null;
+        AppearanceStatus.Text = appearance.Connecting ? "Подключаемся к панели Windows…"
+            : busy ? "Применяем настройки панели…"
+            : appearance.Error ?? (appearance.Active && appearance.ActiveEffect != TaskbarIconEffect.Off ? "Оформление и анимация значков применены."
+            : appearance.Active ? "Оформление применено к панели Windows."
             : appearance.ActiveEffect != TaskbarIconEffect.Off ? "Анимация значков включена."
-            : appearance.Available ? "Оформление MagmPaper выключено." : "Нужна полная сборка для Windows 11 x64 с модулем панели.");
+            : appearance.Available ? "Панель Windows использует своё оформление." : "Для оформления нужен модуль панели Windows 11 x64.");
+        AppearanceStatus.SetResourceReference(TextBlock.ForegroundProperty, failed ? "ErrorBrush" : "MutedBrush");
+        RetryAppearanceButton.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
     }
-    private void FillAppearance()
+
+    private void RetryAppearanceClick(object sender, RoutedEventArgs e)
     {
-        var value = appearance.Settings;
+        if (Quitting || !appearanceUpdates.IsCompleted) return;
+        var next = failedAppearance ?? appearance.Settings;
+        FillAppearance(next);
+        QueueAppearance(next);
+    }
+
+    private void FillAppearance(AppearanceSettings? settings = null)
+    {
+        var value = settings ?? appearance.Settings;
         fillingAppearance = true;
         AppearanceEnabled.IsChecked = value.Enabled;
         IconEffectInput.SelectedIndex = (int)value.Effect;
@@ -863,11 +937,12 @@ public partial class MainWindow : Window
         // Let WPF finish the current input/layout update before sending its last value.
         // Requests that arrive while Explorer is busy replace the pending value.
         await Dispatcher.Yield(DispatcherPriority.Render);
-        while (pendingAppearance is not null)
+        while (!Quitting && pendingAppearance is not null)
         {
             var next = pendingAppearance;
             pendingAppearance = null;
             var palette = next.UsesWallpaperColors() ? await wallpapers.ReadColorsAsync() : null;
+            if (Quitting) break;
             if (pendingAppearance is not null) continue;
             if (next == appearance.Settings && palette == appearance.MatchedColors && appearance.Error is null &&
                 next.Enabled == appearance.Active && next.Effect == appearance.ActiveEffect)
@@ -881,22 +956,25 @@ public partial class MainWindow : Window
             try
             {
                 await appearance.ApplyAsync(next, palette);
+                failedAppearance = null;
                 if (ready && pendingAppearance is null) UpdateTaskbarPreview(next);
                 if (previousError is not null && StatusText.Text == previousError)
                     Status("Настройки оформления сохранены.");
             }
             catch (Exception error)
             {
+                if (Quitting) break;
                 if (pendingAppearance is null)
                 {
+                    failedAppearance = next;
                     if (ready) FillAppearance();
-                    Status(error.Message, true);
+                    Status(appearance.Error ?? error.Message, true);
                 }
             }
             UpdateAppearanceStatus();
         }
     }
-    internal Task FinishTaskbarUpdatesAsync() => Task.WhenAll(appearanceUpdates, behaviorUpdate);
+    internal Task FinishTaskbarUpdatesAsync() => Task.WhenAll(appearanceUpdates, behaviorUpdate, behaviorRefresh);
     private void PresetClick(object sender, RoutedEventArgs e)
     {
         var (height, icon, button) = ((Button)sender).Tag switch
@@ -928,15 +1006,15 @@ public partial class MainWindow : Window
     }
     private async void ApplyLegacyClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
-        try { await PlatformSettings.ApplyLegacyAsync(new(Number(LegacyHeight), Number(LegacyIcon), Number(LegacyButton), Number(LegacySmallIcon), Number(LegacySmallButton))); Status("Размеры Windhawk сохранены."); } finally { FillBehavior(); }
+        try { await PlatformSettings.ApplyLegacyAsync(new(Number(LegacyHeight), Number(LegacyIcon), Number(LegacyButton), Number(LegacySmallIcon), Number(LegacySmallButton))); Status("Размеры Windhawk сохранены."); } finally { await ReadBehaviorAsync(); }
     });
-    private async void RestoreLegacyClick(object sender, RoutedEventArgs e) => await RunAsync(async () => { try { await PlatformSettings.ApplyLegacyAsync(new(), true); Status("Прежние размеры возвращены."); } finally { FillBehavior(); } });
-    private void RefreshTaskbarClick(object sender, RoutedEventArgs e) { FillBehavior(); if (appearanceUpdates.IsCompleted) FillAppearance(); }
+    private async void RestoreLegacyClick(object sender, RoutedEventArgs e) => await RunAsync(async () => { try { await PlatformSettings.ApplyLegacyAsync(new(), true); Status("Прежние размеры возвращены."); } finally { await ReadBehaviorAsync(); } });
+    private void RefreshTaskbarClick(object sender, RoutedEventArgs e) => RefreshBehavior();
     private void LegacyHelpClick(object sender, RoutedEventArgs e) => OpenTarget("https://windhawk.net/mods/taskbar-icon-size");
     private void OpenWindowsClick(object sender, RoutedEventArgs e) => OpenTarget("ms-settings:taskbar");
     private void CopyDiagnosticsClick(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(wallpapers.DiagnosticReport()); Status("Диагностика скопирована. Код и названия ваших обоев в неё не входят."); }
+        try { Clipboard.SetText(wallpapers.DiagnosticReport() + "\n\n" + appearance.DiagnosticReport()); Status("Диагностика скопирована. Код и названия ваших обоев в неё не входят."); }
         catch (Exception error) { Status(error.Message, true); }
     }
     private void MinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

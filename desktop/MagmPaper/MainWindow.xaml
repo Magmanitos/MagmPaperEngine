@@ -26,7 +26,7 @@
   </Grid>
   <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0"><DockPanel>
-    <StackPanel DockPanel.Dock="Top" Margin="22,32,20,26"><TextBlock Text="MagmPaper" FontSize="24" FontWeight="Bold"/><TextBlock Text="ВАШ WINDOWS" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/></StackPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="22,26,20,22"><TextBlock Text="MagmPaper" FontSize="24" FontWeight="Bold"/></StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Margin="20,20,20,24">
      <DockPanel Margin="0,0,0,13">
       <CheckBox x:Name="ThemeInput" DockPanel.Dock="Right" Style="{StaticResource ThemeToggle}" IsChecked="True"
@@ -34,30 +34,94 @@
       <TextBlock Text="Тема интерфейса" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
      </DockPanel>
      <TextBlock x:Name="AppVersionLabel" FontSize="11" Foreground="{DynamicResource SuccessBrush}"/><TextBlock Text="Закрытие окна оставляет обои и оформление в трее." Style="{StaticResource Muted}" FontSize="12" Margin="0,12,0,0"/></StackPanel>
-    <StackPanel><TextBlock Text="ПЕРСОНАЛИЗАЦИЯ" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="26,6,0,12"/>
-     <RadioButton x:Name="NavOverview" Content="◫     Обзор" Style="{StaticResource Nav}" GroupName="Navigation" Tag="overview" Click="NavigateClick"/>
-     <RadioButton x:Name="NavWallpapers" Content="◈     Обои" Style="{StaticResource Nav}" GroupName="Navigation" Tag="wallpapers" Click="NavigateClick"/>
-     <RadioButton x:Name="NavTaskbar" Content="▰     Панель задач" Style="{StaticResource Nav}" GroupName="Navigation" Tag="taskbar" Click="NavigateClick"/>
-     <RadioButton x:Name="NavWindowTheme" Content="◈     Тема Windows" Style="{StaticResource Nav}" GroupName="Navigation" Tag="windowTheme" Click="NavigateClick"/>
-     <RadioButton x:Name="NavCursors" Content="↖     Курсоры" Style="{StaticResource Nav}" GroupName="Navigation" Tag="cursors" Click="NavigateClick"/>
-     <RadioButton x:Name="NavSettings" Content="⚙     Параметры" Style="{StaticResource Nav}" GroupName="Navigation" Tag="settings" Click="NavigateClick" Margin="10,24,10,3"/>
-    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <RadioButton x:Name="NavOverview" Style="{StaticResource Nav}" GroupName="Navigation" Tag="overview" Click="NavigateClick" AutomationProperties.Name="Обзор" Padding="18,11">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE80F;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Обзор" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+      <TextBlock Text="БИБЛИОТЕКА" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="27,15,0,5"/>
+      <RadioButton x:Name="NavWallpapers" Style="{StaticResource Nav}" GroupName="Navigation" Tag="wallpapers" Click="NavigateClick" AutomationProperties.Name="Обои" Padding="18,11">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xEB9F;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Обои" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+      <RadioButton x:Name="NavCursors" Style="{StaticResource Nav}" GroupName="Navigation" Tag="cursors" Click="NavigateClick" AutomationProperties.Name="Курсоры" Padding="18,11">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE8B0;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Курсоры" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+      <TextBlock Text="WINDOWS" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="27,15,0,5"/>
+      <RadioButton x:Name="NavTaskbar" Style="{StaticResource Nav}" GroupName="Navigation" Tag="taskbar" Click="NavigateClick" AutomationProperties.Name="Панель задач" Padding="18,11">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7C4;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Панель задач" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+      <RadioButton x:Name="NavWindowTheme" Style="{StaticResource Nav}" GroupName="Navigation" Tag="windowTheme" Click="NavigateClick" AutomationProperties.Name="Тема Windows" Padding="18,11">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE790;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Тема Windows" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+      <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="Navigation" Tag="settings" Click="NavigateClick" AutomationProperties.Name="Настройки MagmPaper" Padding="18,11" Margin="10,17,10,3">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" Width="23" VerticalAlignment="Center"/>
+        <TextBlock Text="Настройки MagmPaper" VerticalAlignment="Center"/>
+       </DockPanel>
+      </RadioButton>
+     </StackPanel>
+    </ScrollViewer>
    </DockPanel></Border>
    <Grid Grid.Column="1" Margin="28,24,28,16" x:Name="PageContainer">
-    <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto"><StackPanel>
-     <TextBlock Text="ВАШЕ ЛИЧНОЕ ПРОСТРАНСТВО" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,12"/><TextBlock Text="Windows в вашем стиле" Style="{StaticResource Title}"/><TextBlock Text="Обои, панель задач и общие настройки в одном месте." Style="{StaticResource Muted}" Margin="0,0,0,28"/>
-     <Border Style="{StaticResource Card}" Padding="30" Background="{DynamicResource HeroBrush}"><StackPanel><TextBlock Text="Больше пространства&#10;для ваших идей." FontSize="36" FontWeight="SemiBold"/><TextBlock Text="Создайте живой фон и подберите оформление стандартной панели Windows." Style="{StaticResource Muted}" Margin="0,18,0,24"/><Button Content="Открыть коллекцию  ↗" Style="{StaticResource Primary}" HorizontalAlignment="Left" Tag="wallpapers" Click="NavigateClick"/></StackPanel></Border>
-     <UniformGrid Columns="2" Margin="0,22,0,0"><Border Style="{StaticResource Card}" Margin="0,0,10,0"><StackPanel><TextBlock Text="◈  Живые обои" FontSize="20"/><TextBlock x:Name="CollectionCount" Text="Ваша коллекция GLSL" Style="{StaticResource Muted}" Margin="0,14,0,18"/><Button Content="Коллекция и редактор" Tag="wallpapers" Click="NavigateClick" HorizontalAlignment="Left"/></StackPanel></Border><Border Style="{StaticResource Card}" Margin="10,0,0,0"><StackPanel><TextBlock Text="▰  Панель задач" FontSize="20"/><TextBlock Text="Размеры, цвет, прозрачность и поведение." Style="{StaticResource Muted}" Margin="0,14,0,18"/><Button Content="Настроить панель" Tag="taskbar" Click="NavigateClick" HorizontalAlignment="Left"/></StackPanel></Border></UniformGrid>
-     <TextBlock Text="Предпросмотр приостанавливается, когда вы его не видите. Параметры экономии ресурсов доступны в настройках." Style="{StaticResource Muted}" Margin="0,26,0,0"/>
-    </StackPanel></ScrollViewer>
+    <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Text="Обзор" Style="{StaticResource Title}" Margin="0,0,0,18"/>
+      <Border Style="{StaticResource Card}" Background="{DynamicResource HeroBrush}" Padding="27" Margin="0,0,0,16">
+       <StackPanel>
+        <TextBlock Text="Живые обои" FontSize="27" FontWeight="SemiBold"/>
+        <TextBlock x:Name="CollectionCount" Text="Обои в коллекции" Style="{StaticResource Muted}" Margin="0,7,0,15"/>
+        <Button Content="Открыть коллекцию" Style="{StaticResource Primary}" Tag="wallpapers" Click="NavigateClick" HorizontalAlignment="Left"/>
+       </StackPanel>
+      </Border>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Border Style="{StaticResource Card}" Padding="17">
+        <StackPanel>
+         <TextBlock Text="Панель задач" FontSize="18" FontWeight="SemiBold"/>
+         <TextBlock Text="Фон, размеры и анимация значков." Style="{StaticResource Muted}" Margin="0,7,0,14"/>
+         <Button Content="Настроить" Tag="taskbar" Click="NavigateClick" AutomationProperties.Name="Настроить панель задач" HorizontalAlignment="Left"/>
+        </StackPanel>
+       </Border>
+       <Border Grid.Column="2" Style="{StaticResource Card}" Padding="17">
+        <StackPanel>
+         <TextBlock Text="Тема Windows" FontSize="18" FontWeight="SemiBold"/>
+         <TextBlock Text="Цвета и системные эффекты окон." Style="{StaticResource Muted}" Margin="0,7,0,14"/>
+         <Button Content="Настроить" Tag="windowTheme" Click="NavigateClick" AutomationProperties.Name="Настроить тему Windows" HorizontalAlignment="Left"/>
+        </StackPanel>
+       </Border>
+       <Border Grid.Column="4" Style="{StaticResource Card}" Padding="17">
+        <StackPanel>
+         <TextBlock Text="Курсоры" FontSize="18" FontWeight="SemiBold"/>
+         <TextBlock Text="Готовые схемы и свои указатели." Style="{StaticResource Muted}" Margin="0,7,0,14"/>
+         <Button Content="Выбрать" Tag="cursors" Click="NavigateClick" AutomationProperties.Name="Выбрать курсоры" HorizontalAlignment="Left"/>
+        </StackPanel>
+       </Border>
+      </Grid>
+     </StackPanel>
+    </ScrollViewer>
     <Grid x:Name="WallpapersPage" Visibility="Collapsed">
      <DockPanel x:Name="GalleryPage">
       <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
        <TextBlock Text="Обои" Style="{StaticResource Title}"/>
        <WrapPanel Margin="0,7,0,0">
         <Button x:Name="AddWallpaperButton" Content="＋ Добавить обои" Click="AddWallpaperClick" Style="{StaticResource Primary}" Margin="0,0,8,4"/>
-        <Button Content="Папка обоев ↗" Click="OpenFolderClick" ToolTip="Открыть файлы обоев в Проводнике" Margin="0,0,8,4"/>
-        <Button Content="↻ Обновить" Click="RefreshClick" AutomationProperties.Name="Обновить коллекцию" Margin="0,0,0,4"/>
+        <Button Content="Открыть папку ↗" Click="OpenFolderClick" ToolTip="Открыть файлы обоев в Проводнике" Margin="0,0,8,4"/>
+        <Button Content="Обновить коллекцию" Click="RefreshClick" AutomationProperties.Name="Обновить коллекцию" Margin="0,0,0,4"/>
        </WrapPanel>
       </StackPanel>
       <views:WallpaperGallery x:Name="Gallery"/>
@@ -96,10 +160,17 @@
       </StackPanel>
      </ScrollViewer>
     </Grid>
-    <ScrollViewer x:Name="TaskbarPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel>
-     <TextBlock Text="Панель задач" Style="{StaticResource Title}"/><TextBlock Text="Настройте стандартную панель Windows. Закреплённые приложения, трей и меню сохраняются." Style="{StaticResource Muted}" Margin="0,0,0,20"/>
-     <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,20"><StackPanel><TextBlock Text="Предпросмотр оформления" FontSize="14" Margin="0,0,0,10"/>
-      <Viewbox Height="130" Stretch="Uniform"><Grid Width="620" Height="130" ClipToBounds="True">
+    <ScrollViewer x:Name="TaskbarPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Text="Панель задач" Style="{StaticResource Title}"/>
+      <Border Style="{StaticResource Card}" Padding="16" Margin="0,7,0,9">
+       <StackPanel>
+        <DockPanel Margin="0,0,0,10" LastChildFill="True">
+         <CheckBox x:Name="AppearanceEnabled" DockPanel.Dock="Right" Click="AppearanceChanged" Content="Применять оформление"
+                   Margin="12,0,0,0" ToolTip="Разрешить менять фон и размеры стандартной панели Windows"/>
+         <TextBlock Text="Предпросмотр" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Viewbox Height="130" Stretch="Uniform"><Grid Width="620" Height="130" ClipToBounds="True">
        <Grid x:Name="TaskbarBackdropSample" IsHitTestVisible="False">
         <Grid.Background>
          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -137,68 +208,122 @@
        <Border Background="Transparent"><Border CornerRadius="4" Background="#EABB58" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
        <Border Background="Transparent"><Border CornerRadius="4" Background="#6CC9B0" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
        <Border Background="Transparent"><Border CornerRadius="4" Background="#C295EB" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-      </StackPanel><TextBlock Text="12:00" Foreground="#F4F0FF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" FontSize="12"/></Grid></Border></Grid></Viewbox><TextBlock Text="При включённом оформлении изменения сразу видны и на панели Windows." Style="{StaticResource Muted}" FontSize="11" Margin="0,10,0,0"/></StackPanel></Border>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Card}" VerticalAlignment="Top"><StackPanel>
-       <TextBlock Text="Поведение панели" FontSize="21" Margin="0,0,0,10"/><TextBlock Text="Настройки действуют во время работы MagmPaper. При выходе возвращаются прежние значения Windows." Style="{StaticResource Muted}" Margin="0,0,0,18"/>
-       <TextBlock Text="Расположение кнопок"/><ComboBox x:Name="AlignmentInput" Tag="alignment" SelectionChanged="BehaviorChanged"><ComboBoxItem Content="Слева"/><ComboBoxItem Content="По центру"/></ComboBox>
-       <TextBlock Text="Поиск"/><ComboBox x:Name="SearchInput" Tag="search" SelectionChanged="BehaviorChanged"><ComboBoxItem Content="Скрыт"/><ComboBoxItem Content="Значок"/><ComboBoxItem Content="Поле поиска"/><ComboBoxItem Content="Значок и подпись"/></ComboBox>
-       <CheckBox x:Name="AutoHideInput" Tag="autoHide" Click="BehaviorChanged" Content="Автоматически скрывать панель"/><CheckBox x:Name="TaskViewInput" Tag="taskView" Click="BehaviorChanged" Content="Кнопка «Представление задач»"/>
-       <Button Content="Вернуть исходные" Click="RestoreBehaviorClick" Margin="0,16,0,0"/>
-       <Button Content="Открыть параметры Windows  ↗" Click="OpenWindowsClick" Margin="0,20,0,0"/>
-       <TextBlock Text="Кнопку виджетов можно скрыть в оформлении справа. Включение самой функции виджетов доступно в параметрах Windows." Style="{StaticResource Muted}" FontSize="12" Margin="0,14,0,0"/>
-      </StackPanel></Border>
-      <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
-       <TextBlock Text="Оформление панели" FontSize="21"/><TextBlock x:Name="AppearanceStatus" Style="{StaticResource Muted}" Margin="0,12,0,12" AutomationProperties.LiveSetting="Polite"/><CheckBox x:Name="AppearanceEnabled" Click="AppearanceChanged" Content="Включить оформление MagmPaper"/>
-       <TextBlock Text="Анимация значков" Margin="0,8,0,0"/>
-       <ComboBox x:Name="IconEffectInput" SelectedIndex="0" SelectionChanged="AppearanceChanged" AutomationProperties.Name="Анимация значков"
-                 ToolTip="Наведите курсор на цветные значки в предпросмотре.">
-        <ComboBoxItem Content="Выключена"/><ComboBoxItem Content="Подъём"/>
-        <ComboBoxItem Content="Карусель"/><ComboBoxItem Content="Мягкий масштаб"/>
-       </ComboBox>
-       <Slider x:Name="HeightInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Высота панели, px" Minimum="32" Maximum="96" Value="48" ValueChanged="AppearanceChanged"/>
-       <Slider x:Name="IconInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Размер значков, px" Minimum="16" Maximum="64" Value="24" ValueChanged="AppearanceChanged"/>
-       <Slider x:Name="ButtonInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Ширина кнопок, px" Minimum="28" Maximum="100" Value="44" ValueChanged="AppearanceChanged"/>
-       <DockPanel Margin="0,10,0,4">
-        <Button x:Name="ColorButton" DockPanel.Dock="Right" Click="ColorClick" AutomationProperties.Name="Выбрать цвет фона" Padding="9,6">
-         <StackPanel Orientation="Horizontal">
-          <Border x:Name="ColorSwatch" Width="15" Height="15" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource MutedBrush}" Margin="0,0,7,0"/>
-          <TextBlock x:Name="ColorValue" Text="#171923"/>
-         </StackPanel>
-        </Button>
-        <TextBlock Text="Цвет фона" VerticalAlignment="Center" Margin="0,0,8,0"/>
-       </DockPanel>
-       <TextBlock Text="Материал панели" Margin="0,6,0,0"/>
-       <ComboBox x:Name="TaskbarMaterialInput" AutomationProperties.Name="Материал панели" SelectionChanged="AppearanceChanged">
-        <ComboBoxItem Content="Однотонный"/><ComboBoxItem Content="Градиент"/><ComboBoxItem Content="Объёмное стекло"/>
-       </ComboBox>
-       <StackPanel x:Name="GlassColors" Visibility="Collapsed">
-        <CheckBox x:Name="GlassOutlineInput" Content="Обводка стекла" IsChecked="True" Click="AppearanceChanged"/>
-        <CheckBox x:Name="WallpaperColorsInput" Content="Подбирать цвета под обои" Click="AppearanceChanged"/>
-        <TextBlock x:Name="WallpaperColorsStatus" Style="{StaticResource Muted}" Visibility="Collapsed" FontSize="12" Margin="0,1,0,6"/>
-        <DockPanel Margin="0,2,0,6">
-         <Button x:Name="GlassColorButton" DockPanel.Dock="Right" Click="GlassColorClick" AutomationProperties.Name="Выбрать второй цвет градиента" Padding="9,6">
-          <StackPanel Orientation="Horizontal">
-           <Border x:Name="GlassSwatch" Width="15" Height="15" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource MutedBrush}" Margin="0,0,7,0"/>
-           <TextBlock x:Name="GlassColorValue" Text="#715CD4"/>
-          </StackPanel>
-         </Button>
-         <TextBlock Text="Второй цвет" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      </StackPanel><TextBlock Text="12:00" Foreground="#F4F0FF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" FontSize="12"/></Grid></Border></Grid></Viewbox>
+        <DockPanel Margin="0,12,0,0">
+         <Button x:Name="RetryAppearanceButton" DockPanel.Dock="Right" Content="Повторить" Click="RetryAppearanceClick"
+                 AutomationProperties.Name="Повторить применение оформления" Visibility="Collapsed" Margin="12,0,0,0" Padding="10,6"/>
+         <TextBlock x:Name="AppearanceStatus" Style="{StaticResource Muted}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
        </StackPanel>
-       <Slider x:Name="OpacityInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Непрозрачность, %" Minimum="0" Maximum="100" Value="80" ValueChanged="AppearanceChanged"/>
-       <Slider x:Name="RadiusInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Скругление фона, px" Minimum="0" Maximum="24" Value="0"
-               ValueChanged="AppearanceChanged"/>
-       <CheckBox x:Name="HideWidgetsInput" Click="AppearanceChanged" Content="Скрыть кнопку виджетов"/>
-       <UniformGrid Columns="3" Margin="0,10,0,12" TextElement.FontSize="12">
-        <Button Content="Компактная" Tag="compact" Click="PresetClick" Padding="4,8" Margin="0,0,4,0"/>
-        <Button Content="Обычная" Tag="standard" Click="PresetClick" Padding="4,8" Margin="2,0"/>
-        <Button Content="Крупная" Tag="large" Click="PresetClick" Padding="4,8" Margin="4,0,0,0"/>
+      </Border>
+      <Border Style="{StaticResource SectionBar}">
+       <UniformGrid Columns="3">
+        <RadioButton x:Name="TaskbarLooksTab" GroupName="TaskbarSections" Style="{StaticResource SectionTab}" Content="Внешний вид" IsChecked="True"/>
+        <RadioButton x:Name="TaskbarSizeTab" GroupName="TaskbarSections" Style="{StaticResource SectionTab}" Content="Размеры и анимация"/>
+        <RadioButton x:Name="TaskbarBehaviorTab" GroupName="TaskbarSections" Style="{StaticResource SectionTab}" Content="Поведение Windows" Checked="TaskbarBehaviorTabChecked"/>
        </UniformGrid>
-       <TextBlock Text="При 0% фон полностью прозрачный. Размеры указаны до масштабирования Windows. Оформление работает, пока MagmPaper запущен, включая режим в трее." Style="{StaticResource Muted}" FontSize="12"/>
-      </StackPanel></Border>
-     </Grid>
-     <Expander x:Name="LegacyPanel" Header="Прежние настройки Windhawk" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" Margin="0,24,0,0"><Border Style="{StaticResource Card}" Margin="0,14,0,0"><StackPanel>
+      </Border>
+      <Grid x:Name="TaskbarLooksSection" Visibility="{Binding IsChecked, ElementName=TaskbarLooksTab, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+        <StackPanel>
+         <TextBlock Text="Фон" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+         <TextBlock Text="Материал панели"/>
+         <ComboBox x:Name="TaskbarMaterialInput" AutomationProperties.Name="Материал панели" SelectionChanged="AppearanceChanged">
+          <ComboBoxItem Content="Однотонный"/><ComboBoxItem Content="Градиент"/><ComboBoxItem Content="Объёмное стекло"/>
+         </ComboBox>
+         <DockPanel Margin="0,5,0,5">
+          <Button x:Name="ColorButton" DockPanel.Dock="Right" Click="ColorClick" AutomationProperties.Name="Выбрать цвет фона" Padding="9,6">
+           <StackPanel Orientation="Horizontal">
+            <Border x:Name="ColorSwatch" Width="15" Height="15" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource MutedBrush}" Margin="0,0,7,0"/>
+            <TextBlock x:Name="ColorValue" Text="#171923"/>
+           </StackPanel>
+          </Button>
+          <TextBlock Text="Цвет фона" VerticalAlignment="Center"/>
+         </DockPanel>
+         <StackPanel x:Name="GlassColors" Visibility="Collapsed">
+          <DockPanel Margin="0,2,0,6">
+           <Button x:Name="GlassColorButton" DockPanel.Dock="Right" Click="GlassColorClick" AutomationProperties.Name="Выбрать второй цвет градиента" Padding="9,6">
+            <StackPanel Orientation="Horizontal">
+             <Border x:Name="GlassSwatch" Width="15" Height="15" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource MutedBrush}" Margin="0,0,7,0"/>
+             <TextBlock x:Name="GlassColorValue" Text="#715CD4"/>
+            </StackPanel>
+           </Button>
+           <TextBlock Text="Второй цвет" VerticalAlignment="Center"/>
+          </DockPanel>
+          <CheckBox x:Name="WallpaperColorsInput" Content="Подбирать цвета под обои" Click="AppearanceChanged" Margin="0,7,0,0"/>
+          <TextBlock x:Name="WallpaperColorsStatus" Style="{StaticResource Muted}" Visibility="Collapsed" FontSize="12" Margin="0,3,0,0"/>
+         </StackPanel>
+        </StackPanel>
+       </Border>
+       <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+        <StackPanel>
+         <TextBlock Text="Форма и прозрачность" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,13"/>
+         <Slider x:Name="OpacityInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Непрозрачность, %" Minimum="0" Maximum="100" Value="80" ValueChanged="AppearanceChanged"/>
+         <Slider x:Name="RadiusInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Скругление фона, px" Minimum="0" Maximum="24" Value="0" ValueChanged="AppearanceChanged"/>
+         <CheckBox x:Name="GlassOutlineInput" Content="Обводка стекла" IsChecked="True" Click="AppearanceChanged" Visibility="Collapsed"/>
+        </StackPanel>
+       </Border>
+      </Grid>
+      <Grid x:Name="TaskbarSizeSection" Visibility="{Binding IsChecked, ElementName=TaskbarSizeTab, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="7*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
+       <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+        <StackPanel>
+         <TextBlock Text="Размеры" FontSize="20" FontWeight="SemiBold"/>
+         <UniformGrid Columns="3" Margin="0,13,0,15" TextElement.FontSize="12">
+          <Button Content="Компактная" Tag="compact" Click="PresetClick" Padding="5,8" Margin="0,0,4,0"/>
+          <Button Content="Обычная" Tag="standard" Click="PresetClick" Padding="5,8" Margin="2,0"/>
+          <Button Content="Крупная" Tag="large" Click="PresetClick" Padding="5,8" Margin="4,0,0,0"/>
+         </UniformGrid>
+         <Slider x:Name="HeightInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Высота панели, px" Minimum="32" Maximum="96" Value="48" ValueChanged="AppearanceChanged"/>
+         <Slider x:Name="IconInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Размер значков, px" Minimum="16" Maximum="64" Value="24" ValueChanged="AppearanceChanged"/>
+         <Slider x:Name="ButtonInput" Style="{StaticResource SettingsSlider}" AutomationProperties.Name="Ширина кнопок, px" Minimum="28" Maximum="100" Value="44" ValueChanged="AppearanceChanged"/>
+        </StackPanel>
+       </Border>
+       <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+        <StackPanel>
+         <TextBlock Text="Наведение на значки" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+         <ComboBox x:Name="IconEffectInput" SelectedIndex="0" SelectionChanged="AppearanceChanged" AutomationProperties.Name="Анимация значков">
+          <ComboBoxItem Content="Без эффекта"/><ComboBoxItem Content="Подъём"/>
+          <ComboBoxItem Content="Карусель"/><ComboBoxItem Content="Мягкий масштаб"/>
+         </ComboBox>
+         <TextBlock Text="Наведите на значок в предпросмотре. Эффект можно включить отдельно от оформления." Style="{StaticResource Muted}" FontSize="12"/>
+        </StackPanel>
+       </Border>
+      </Grid>
+      <StackPanel x:Name="TaskbarBehaviorSection" Visibility="{Binding IsChecked, ElementName=TaskbarBehaviorTab, Converter={StaticResource VisibleWhenChecked}}">
+       <Border Style="{StaticResource Card}">
+        <StackPanel>
+         <TextBlock Text="Поведение панели" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+         <TextBlock Text="При выходе из MagmPaper возвращаются прежние настройки Windows." Style="{StaticResource Muted}" Margin="0,0,0,15"/>
+         <Grid x:Name="TaskbarBehaviorControls">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <StackPanel>
+           <TextBlock Text="Расположение кнопок"/>
+           <ComboBox x:Name="AlignmentInput" Tag="alignment" SelectionChanged="BehaviorChanged" AutomationProperties.Name="Расположение кнопок">
+            <ComboBoxItem Content="Слева"/><ComboBoxItem Content="По центру"/>
+           </ComboBox>
+           <TextBlock Text="Поиск"/>
+           <ComboBox x:Name="SearchInput" Tag="search" SelectionChanged="BehaviorChanged" AutomationProperties.Name="Поиск на панели">
+            <ComboBoxItem Content="Скрыт"/><ComboBoxItem Content="Значок"/><ComboBoxItem Content="Поле поиска"/><ComboBoxItem Content="Значок и подпись"/>
+           </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+           <CheckBox x:Name="AutoHideInput" Tag="autoHide" Click="BehaviorChanged" Content="Автоматически скрывать панель"/>
+           <CheckBox x:Name="TaskViewInput" Tag="taskView" Click="BehaviorChanged" Content="Кнопка «Представление задач»"/>
+           <CheckBox x:Name="HideWidgetsInput" Click="AppearanceChanged" Content="Скрыть кнопку виджетов"
+                     ToolTip="Кнопка скрывается при включённом оформлении MagmPaper"/>
+          </StackPanel>
+         </Grid>
+         <TextBlock x:Name="TaskbarBehaviorStatus" Style="{StaticResource Muted}" Visibility="Collapsed" Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite"/>
+         <WrapPanel Margin="0,13,0,0">
+          <Button x:Name="RestoreTaskbarBehaviorButton" Content="Вернуть исходные" Click="RestoreBehaviorClick" Margin="0,0,8,4"/>
+          <Button Content="Параметры Windows ↗" Click="OpenWindowsClick" Margin="0,0,8,4"/>
+          <Button Content="Обновить состояние" Click="RefreshTaskbarClick" Margin="0,0,0,4"/>
+         </WrapPanel>
+        </StackPanel>
+       </Border>
+       <Expander x:Name="LegacyPanel" Header="Прежние настройки Windhawk" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0"><Border Style="{StaticResource Card}" Margin="0,14,0,0"><StackPanel>
       <TextBlock Text="Для записи настроек Windhawk требуется подтверждение администратора. Не включайте оформление MagmPaper одновременно с модами панели Windhawk." Style="{StaticResource Muted}"/>
       <UniformGrid Columns="2" Margin="0,10,0,14">
        <Slider x:Name="LegacyHeight" Style="{StaticResource SettingsSlider}" Margin="0,6,12,2" AutomationProperties.Name="Высота панели, px" Minimum="32" Maximum="96" Value="48"/>
@@ -209,25 +334,24 @@
       </UniformGrid>
       <WrapPanel><Button Content="Применить через Windhawk" Click="ApplyLegacyClick" Margin="0,0,10,0"/><Button Content="Вернуть прежние размеры" Click="RestoreLegacyClick" Margin="0,0,10,0"/><Button Content="Страница мода ↗" Click="LegacyHelpClick"/></WrapPanel>
      </StackPanel></Border></Expander>
-     <Button Content="↻ Обновить состояние панели" Click="RefreshTaskbarClick" HorizontalAlignment="Left" Margin="0,20,0,0"/>
-    </StackPanel></ScrollViewer>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
     <ScrollViewer x:Name="WindowThemePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-     <ScrollViewer.Resources>
-      <BooleanToVisibilityConverter x:Key="ShowSelectedThemeSection"/>
-     </ScrollViewer.Resources>
      <StackPanel Margin="0,0,12,0">
       <TextBlock Text="Тема Windows" Style="{StaticResource Title}"/>
-      <Border Style="{StaticResource Card}" Padding="7" Margin="0,12,0,18">
+      <Border Style="{StaticResource SectionBar}">
        <UniformGrid Columns="3">
-        <RadioButton x:Name="WindowsColorsSectionButton" Content="Цвета и палитра" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+        <RadioButton x:Name="WindowsColorsSectionButton" Content="Цвета и палитра" Style="{StaticResource SectionTab}" GroupName="WindowsThemeSections"
                      Checked="WindowsThemeSectionChecked" IsChecked="True" Margin="0"/>
-        <RadioButton x:Name="WindowsEffectsSectionButton" Content="Системные эффекты" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+        <RadioButton x:Name="WindowsEffectsSectionButton" Content="Системные эффекты" Style="{StaticResource SectionTab}" GroupName="WindowsThemeSections"
                      Checked="WindowsThemeSectionChecked" Margin="4,0"/>
-        <RadioButton x:Name="WindowsMotionSectionButton" Content="Анимации" Style="{StaticResource Nav}" GroupName="WindowsThemeSections"
+        <RadioButton x:Name="WindowsMotionSectionButton" Content="Анимации" Style="{StaticResource SectionTab}" GroupName="WindowsThemeSections"
                      Checked="WindowsThemeSectionChecked" Margin="0"/>
        </UniformGrid>
       </Border>
-      <StackPanel x:Name="WindowsColorsSection" Visibility="{Binding IsChecked, ElementName=WindowsColorsSectionButton, Converter={StaticResource ShowSelectedThemeSection}}">
+      <StackPanel x:Name="WindowsThemeControls">
+      <StackPanel x:Name="WindowsColorsSection" Visibility="{Binding IsChecked, ElementName=WindowsColorsSectionButton, Converter={StaticResource VisibleWhenChecked}}">
       <Grid Margin="0,0,0,16">
        <Grid.ColumnDefinitions><ColumnDefinition Width="7*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
@@ -296,57 +420,130 @@
         </StackPanel>
        </Border>
       </StackPanel>
-      <Border x:Name="WindowsEffectsSection" Style="{StaticResource Card}"
-              Visibility="{Binding IsChecked, ElementName=WindowsEffectsSectionButton, Converter={StaticResource ShowSelectedThemeSection}}">
+      <StackPanel x:Name="WindowsEffectsSection"
+                  Visibility="{Binding IsChecked, ElementName=WindowsEffectsSectionButton, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+         <StackPanel>
+          <TextBlock Text="Окна" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <CheckBox x:Name="WindowsTransparencyInput" Tag="Transparency" Click="WindowsThemeOptionClick" Content="Системная прозрачность"/>
+          <CheckBox x:Name="WindowsWindowAccentInput" Tag="WindowAccent" Click="WindowsThemeOptionClick" Content="Цвет заголовков и границ окон"/>
+         </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+         <StackPanel>
+          <TextBlock Text="«Пуск» и панель задач" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <CheckBox x:Name="WindowsSystemDarkInput" Tag="SystemLight" Click="WindowsThemeOptionClick" Content="Тёмный режим оболочки"/>
+          <CheckBox x:Name="WindowsShellAccentInput" Tag="ShellAccent" Click="WindowsThemeOptionClick" Content="Применять цвет выделения"
+                    ToolTip="Доступно в тёмном режиме оболочки Windows" AutomationProperties.Name="Применять цвет выделения в «Пуске» и на панели задач"/>
+          <Button Content="Сбросить цвет оболочки" Click="ResetWindowsShellAccentClick" HorizontalAlignment="Left" Margin="0,10,0,0"
+                  ToolTip="Вернуть стандартный цвет «Пуска» и панели задач после обновления со старой версии MagmPaper"/>
+         </StackPanel>
+        </Border>
+       </Grid>
+       <WrapPanel Margin="0,15,0,0">
+        <Button Content="Темы Windows ↗" Tag="ms-settings:themes" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>
+        <Button Content="Цвета Windows ↗" Tag="ms-settings:colors" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>
+        <Button Content="Контрастные темы ↗" Tag="ms-settings:easeofaccess-highcontrast" Click="OpenWindowsThemeSettingsClick" Margin="0,0,0,4"/>
+       </WrapPanel>
+      </StackPanel>
+      <StackPanel x:Name="WindowsMotionSection"
+                  Visibility="{Binding IsChecked, ElementName=WindowsMotionSectionButton, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}">
+         <StackPanel>
+          <TextBlock Text="Движение интерфейса" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <CheckBox x:Name="WindowsAnimationsInput" Click="WindowsAnimationClick" Content="Анимации интерфейса Windows"/>
+          <TextBlock Text="Переход в меню «Пуск» выбирает Windows." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10"/>
+          <Button x:Name="OpenWindowsStartButton" Content="Проверить «Пуск»" Click="OpenWindowsStartClick" HorizontalAlignment="Left"/>
+         </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+         <StackPanel>
+          <TextBlock Text="Движение окон" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <CheckBox x:Name="WindowsMinimizeAnimationsInput" Click="WindowsAnimationClick" Content="Сворачивание и разворачивание"/>
+          <TextBlock Text="Проверьте переход на этом окне." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10"/>
+          <Button Content="Свернуть MagmPaper" Click="PreviewWindowsMinimizeClick" HorizontalAlignment="Left"/>
+         </StackPanel>
+        </Border>
+       </Grid>
+       <Border Style="{StaticResource Card}" Margin="0,14,0,0">
         <StackPanel>
-         <TextBlock Text="Окна" FontSize="21" Margin="0,0,0,10"/>
-         <CheckBox x:Name="WindowsTransparencyInput" Tag="Transparency" Click="WindowsThemeOptionClick" Content="Системные эффекты прозрачности"/>
-         <CheckBox x:Name="WindowsWindowAccentInput" Tag="WindowAccent" Click="WindowsThemeOptionClick" Content="Акцент на заголовках и границах окон"/>
-         <Separator Margin="0,9,0,14" Background="{DynamicResource LineBrush}"/>
-         <TextBlock Text="Пуск и панель задач" FontSize="21" Margin="0,0,0,10"/>
-         <CheckBox x:Name="WindowsSystemDarkInput" Tag="SystemLight" Click="WindowsThemeOptionClick" Content="Тёмный режим оболочки"/>
-         <CheckBox x:Name="WindowsShellAccentInput" Tag="ShellAccent" Click="WindowsThemeOptionClick" Content="Акцент в «Пуске» и на панели задач"
-                   ToolTip="Доступно в тёмном режиме Windows"/>
-         <Button Content="Сбросить цвет «Пуска» и панели задач" Click="ResetWindowsShellAccentClick" HorizontalAlignment="Left" Margin="0,8,0,0"
-                 ToolTip="Вернуть стандартный цвет оболочки Windows после обновления со старой версии MagmPaper"/>
-         <WrapPanel Margin="0,12,0,0">
-          <Button Content="Темы Windows ↗" Tag="ms-settings:themes" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>
-          <Button Content="Цвета Windows ↗" Tag="ms-settings:colors" Click="OpenWindowsThemeSettingsClick" Margin="0,0,8,4"/>
-          <Button Content="Контрастные темы ↗" Tag="ms-settings:easeofaccess-highcontrast" Click="OpenWindowsThemeSettingsClick" Margin="0,0,0,4"/>
-         </WrapPanel>
+         <TextBlock Text="Классические меню" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,6"/>
+         <TextBlock Text="Эффект применяется к классическим меню Windows и выпадающим спискам MagmPaper." Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,7"/>
+         <DockPanel>
+          <Button x:Name="WindowsMenuPreviewButton" DockPanel.Dock="Right" Content="Открыть пробное меню" Click="PreviewWindowsMenuClick"
+                  VerticalAlignment="Top" Margin="11,6,0,0"/>
+          <ComboBox x:Name="WindowsMenuMotionInput" AutomationProperties.Name="Анимация классических меню" SelectionChanged="WindowsMenuMotionChanged" Margin="0,6,0,0">
+           <ComboBoxItem Content="Без анимации"/><ComboBoxItem Content="Скольжение"/><ComboBoxItem Content="Проявление"/>
+          </ComboBox>
+         </DockPanel>
+         <TextBlock x:Name="WindowsMenuMotionHint" Style="{StaticResource Muted}" Visibility="Collapsed" Margin="0,8,0,0"
+                    Text="Системные визуальные эффекты отключены в Windows. Классические меню могут открываться без анимации."/>
         </StackPanel>
        </Border>
-      <Border x:Name="WindowsMotionSection" Style="{StaticResource Card}"
-              Visibility="{Binding IsChecked, ElementName=WindowsMotionSectionButton, Converter={StaticResource ShowSelectedThemeSection}}">
-        <StackPanel>
-         <TextBlock Text="Движение интерфейса" FontSize="21" Margin="0,0,0,10"/>
-         <CheckBox x:Name="WindowsAnimationsInput" Click="WindowsAnimationClick" Content="Анимации интерфейса, включая «Пуск»"/>
-         <CheckBox x:Name="WindowsMinimizeAnimationsInput" Click="WindowsAnimationClick" Content="Анимация сворачивания и разворачивания окон"/>
-         <TextBlock Text="Классические меню" Margin="0,10,0,0"/>
-         <ComboBox x:Name="WindowsMenuMotionInput" AutomationProperties.Name="Анимация классических меню" SelectionChanged="WindowsMenuMotionChanged">
-          <ComboBoxItem Content="Без анимации"/><ComboBoxItem Content="Скольжение"/><ComboBoxItem Content="Проявление"/>
-         </ComboBox>
-         <WrapPanel Margin="0,10,0,0">
-          <Button x:Name="OpenWindowsStartButton" Content="Открыть «Пуск»" Click="OpenWindowsStartClick" Margin="0,0,8,4"/>
-          <Button Content="Визуальные эффекты ↗" Tag="ms-settings:easeofaccess-visualeffects" Click="OpenWindowsThemeSettingsClick" Margin="0,0,0,4"/>
-         </WrapPanel>
-        </StackPanel>
-       </Border>
+       <Button Content="Визуальные эффекты Windows ↗" Tag="ms-settings:easeofaccess-visualeffects" Click="OpenWindowsThemeSettingsClick"
+               HorizontalAlignment="Left" Margin="0,14,0,0"/>
+      </StackPanel>
+      </StackPanel>
      </StackPanel>
     </ScrollViewer>
     <views:CursorPage x:Name="CursorsPage" Visibility="Collapsed"/>
-    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="720" HorizontalAlignment="Left">
-     <TextBlock Text="Параметры приложения" Style="{StaticResource Title}"/><TextBlock Text="Удобный запуск и контроль нагрузки на компьютер." Style="{StaticResource Muted}" Margin="0,0,0,24"/>
-     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Запуск и взаимодействие" FontSize="21" Margin="0,0,0,12"/><CheckBox x:Name="StartupInput" Content="Запускать с Windows" Click="StartupClick"/><TextBlock Text="При входе в Windows восстановятся последние обои и сохранённое оформление панели." Style="{StaticResource Muted}" FontSize="12"/><CheckBox x:Name="MouseInput" Content="Реакция GLSL-обоев на мышь" Click="PlaybackChanged" Margin="0,20,0,9"/></StackPanel></Border>
-     <Border Style="{StaticResource Card}" Margin="0,20,0,0"><StackPanel><TextBlock Text="Производительность" FontSize="21" Margin="0,0,0,12"/><CheckBox x:Name="CoveredInput" Content="Пауза, когда рабочий стол закрыт окном" Click="PlaybackChanged"/><CheckBox x:Name="BatteryInput" Content="Пауза при работе от батареи" Click="PlaybackChanged"/>
-      <TextBlock Text="Лимит кадров · GLSL и GIF" Margin="0,16,0,0"/><ComboBox x:Name="FpsInput" SelectionChanged="PlaybackChanged"><ComboBoxItem Content="15 FPS" Tag="15"/><ComboBoxItem Content="30 FPS" Tag="30"/><ComboBoxItem Content="60 FPS" Tag="60"/><ComboBoxItem Content="120 FPS" Tag="120"/><ComboBoxItem Content="144 FPS" Tag="144"/><ComboBoxItem Content="165 FPS" Tag="165"/><ComboBoxItem Content="240 FPS" Tag="240"/><ComboBoxItem x:Name="MonitorFpsOption" Content="По частоте монитора" Tag="0"/></ComboBox><TextBlock Text="MP4 воспроизводится с исходной частотой кадров и без звука." Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,7"/>
+    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Text="Настройки MagmPaper" Style="{StaticResource Title}"/>
+      <Border Style="{StaticResource SectionBar}">
+       <UniformGrid Columns="3">
+        <RadioButton x:Name="SettingsGeneralTab" GroupName="AppSettingsSections" Style="{StaticResource SectionTab}" Content="Приложение" IsChecked="True"/>
+        <RadioButton x:Name="SettingsPlaybackTab" GroupName="AppSettingsSections" Style="{StaticResource SectionTab}" Content="Воспроизведение обоев"/>
+        <RadioButton x:Name="SettingsWindowsTab" GroupName="AppSettingsSections" Style="{StaticResource SectionTab}" Content="Контур окон"/>
+       </UniformGrid>
+      </Border>
+      <StackPanel x:Name="SettingsGeneralSection" Visibility="{Binding IsChecked, ElementName=SettingsGeneralTab, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+         <StackPanel>
+          <TextBlock Text="Запуск" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+          <CheckBox x:Name="StartupInput" Content="Запускать с Windows" Click="StartupClick"/>
+          <TextBlock Text="MagmPaper запустится в трее и восстановит обои и оформление панели." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
+         </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+         <StackPanel>
+          <TextBlock Text="Обновления" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+          <CheckBox x:Name="ShowUpdateNotesInput" Content="Показывать список изменений при запуске" Click="ShowUpdateNotesChanged"/>
+          <Button x:Name="OpenUpdateNotesButton" Content="Что нового" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OpenUpdateNotesClick"/>
+         </StackPanel>
+        </Border>
+       </Grid>
+       <Button Content="Скопировать диагностику" Click="CopyDiagnosticsClick" HorizontalAlignment="Left" Margin="0,16,0,0"
+               ToolTip="Состояние панели задач, рабочего стола и рендерера"/>
+      </StackPanel>
+      <Border x:Name="SettingsPlaybackSection" Style="{StaticResource Card}"
+              Visibility="{Binding IsChecked, ElementName=SettingsPlaybackTab, Converter={StaticResource VisibleWhenChecked}}">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <TextBlock Text="Пауза и управление" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+         <CheckBox x:Name="CoveredInput" Content="Пауза, если рабочий стол закрыт окном" Click="PlaybackChanged"/>
+         <CheckBox x:Name="BatteryInput" Content="Пауза при работе от батареи" Click="PlaybackChanged"/>
+         <CheckBox x:Name="MouseInput" Content="Реакция GLSL-обоев на мышь" Click="PlaybackChanged" Margin="0,8,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+         <TextBlock Text="Рендер" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+         <TextBlock Text="Лимит кадров · GLSL и GIF"/><ComboBox x:Name="FpsInput" SelectionChanged="PlaybackChanged"><ComboBoxItem Content="15 FPS" Tag="15"/><ComboBoxItem Content="30 FPS" Tag="30"/><ComboBoxItem Content="60 FPS" Tag="60"/><ComboBoxItem Content="120 FPS" Tag="120"/><ComboBoxItem Content="144 FPS" Tag="144"/><ComboBoxItem Content="165 FPS" Tag="165"/><ComboBoxItem Content="240 FPS" Tag="240"/><ComboBoxItem x:Name="MonitorFpsOption" Content="По частоте монитора" Tag="0"/></ComboBox><TextBlock Text="MP4 воспроизводится с исходной частотой кадров и без звука." Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,7"/>
       <TextBlock Text="Качество изображения"/><ComboBox x:Name="QualityInput" SelectionChanged="PlaybackChanged"><ComboBoxItem Content="50% · меньше нагрузка" Tag="0.5"/><ComboBoxItem Content="75% · баланс" Tag="0.75"/><ComboBoxItem Content="100% · максимальная чёткость" Tag="1"/></ComboBox>
-      <TextBlock Text="Частота обоев не меняет частоту дисплея Windows. Для экономии оставьте 30–60 FPS; для более плавной анимации выберите частоту монитора. На паузе кадры не рисуются и мышь не опрашивается. Скрытый предпросмотр также приостанавливается. Снижение качества сохраняет заполнение всего экрана." Style="{StaticResource Muted}" FontSize="12"/>
-     </StackPanel></Border>
-     <TextBlock Text="Настройки сохраняются сразу. Коллекция и резервные копии находятся в папке MagmPaper в AppData." Style="{StaticResource Muted}" Margin="0,24,0,0"/>
-     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+      <TextBlock Text="Частота и качество регулируют нагрузку рендера. Скрытый предпросмотр ставится на паузу автоматически." Style="{StaticResource Muted}" FontSize="12"/>
+        </StackPanel>
+       </Grid>
+      </Border>
+      <StackPanel x:Name="SettingsWindowsSection" Visibility="{Binding IsChecked, ElementName=SettingsWindowsTab, Converter={StaticResource VisibleWhenChecked}}">
+      <Border Style="{StaticResource Card}">
       <StackPanel>
-       <TextBlock Text="Оформление окон MagmPaper" FontSize="21" Margin="0,0,0,6"/>
+       <TextBlock Text="Контур окон MagmPaper" FontSize="21" Margin="0,0,0,6"/>
        <CheckBox x:Name="WindowBlurInput" Content="Размытый контур вокруг окон" Click="WindowBlurChanged"/>
        <StackPanel x:Name="WindowBlurControls" Visibility="Collapsed">
         <DockPanel Margin="0,8,0,4">
@@ -365,15 +562,9 @@
        </StackPanel>
       </StackPanel>
      </Border>
-     <Border Style="{StaticResource Card}" Margin="0,20,0,0">
-      <StackPanel>
-       <TextBlock Text="Обновления" FontSize="21" Margin="0,0,0,6"/>
-       <CheckBox x:Name="ShowUpdateNotesInput" Content="Показывать список изменений при запуске" Click="ShowUpdateNotesChanged"/>
-       <Button x:Name="OpenUpdateNotesButton" Content="Что нового" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OpenUpdateNotesClick"/>
       </StackPanel>
-     </Border>
-     <Button Content="Скопировать диагностику" Click="CopyDiagnosticsClick" HorizontalAlignment="Left" Margin="0,18,0,0" ToolTip="Состояние рабочего стола и рендерера для разбора проблем"/>
-    </StackPanel></ScrollViewer>
+     </StackPanel>
+    </ScrollViewer>
    </Grid>
   </Grid>
   <Border Grid.Row="2" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,10"><DockPanel><ProgressBar x:Name="BusyIndicator" DockPanel.Dock="Right" Width="80" Height="3" IsIndeterminate="False" Visibility="Collapsed" Margin="14,0,0,0"/><TextBlock x:Name="StatusText" TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Готово" FontSize="12" Foreground="{DynamicResource MutedBrush}" MaxHeight="80"/></DockPanel></Border>

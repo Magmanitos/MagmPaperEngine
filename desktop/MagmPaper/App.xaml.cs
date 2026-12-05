@@ -139,6 +139,7 @@ public partial class App : Application
     {
         if (quitting || (confirm && manager?.ConfirmExit() == false)) return; quitting = true;
         if (manager is not null) { manager.Quitting = true; manager.IsEnabled = false; }
+        var taskbarStop = appearance?.ShutdownAsync(final: true) ?? Task.CompletedTask;
         wallpapers?.Dispose();
         try
         {
@@ -146,8 +147,7 @@ public partial class App : Application
                 await Task.WhenAll(taskbarStartup, manager.FinishTaskbarUpdatesAsync(), manager.CursorsPage.FinishUpdatesAsync());
         }
         catch (Exception error) { Diagnostics.Trace(error.Message); }
-        if (appearance is not null)
-            try { await appearance.ShutdownAsync(final: true); } catch (Exception error) { Diagnostics.Trace(error.Message); }
+        try { await taskbarStop; } catch (Exception error) { Diagnostics.Trace(error.Message); }
         if (manager is not null)
         {
             try { await manager.RestoreWindowsAppearanceAsync(); }

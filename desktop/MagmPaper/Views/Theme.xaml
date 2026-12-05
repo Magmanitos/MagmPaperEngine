@@ -26,6 +26,12 @@
     <Setter Property="CornerRadius" Value="14"/>
     <Setter Property="Padding" Value="22"/>
   </Style>
+  <BooleanToVisibilityConverter x:Key="VisibleWhenChecked"/>
+  <Style x:Key="SectionBar" TargetType="Border" BasedOn="{StaticResource Card}">
+    <Setter Property="Padding" Value="5"/>
+    <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+    <Setter Property="Margin" Value="0,8,0,16"/>
+  </Style>
   <Style x:Key="KeyboardFocus" TargetType="Control">
     <Setter Property="Template">
       <Setter.Value>
@@ -116,6 +122,33 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Selection" Property="views:ToggleMotion.Fade" Value="1"/>
               <Setter TargetName="Selection" Property="views:ToggleMotion.Offset" Value="0"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="SectionTab" TargetType="RadioButton">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="MinHeight" Value="42"/>
+    <Setter Property="Margin" Value="2,0"/>
+    <Setter Property="Padding" Value="8,8"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent">
+            <Border x:Name="Hover" Background="{DynamicResource HoverOverlayBrush}" CornerRadius="8" Visibility="Collapsed"/>
+            <Border x:Name="Selected" Background="{DynamicResource SelectionBrush}" CornerRadius="8" Opacity="0"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter TargetName="Selected" Property="views:ToggleMotion.Fade" Value="1"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -407,7 +440,9 @@
               </ToggleButton.Template>
             </ToggleButton>
             <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="12,9,36,9" IsHitTestVisible="False" VerticalAlignment="Center"/>
-            <Popup x:Name="PART_Popup" Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" VerticalOffset="5" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+            <Popup x:Name="PART_Popup" Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" VerticalOffset="5"
+                   IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False"
+                   PopupAnimation="{DynamicResource {x:Static SystemParameters.MenuPopupAnimationKey}}">
               <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                 <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>

@@ -10,6 +10,7 @@
 #include <functional>
 #include <chrono>
 #include <cmath>
+#include <string_view>
 
 using namespace magm;
 using namespace winrt;
@@ -57,11 +58,26 @@ struct Host {
         CloseHandle(inRead);CloseHandle(outWrite);require(result!=FALSE,"launch integrated host");process=info.hProcess;CloseHandle(info.hThread);
     }
     void send(const char* line){DWORD written=0;require(WriteFile(input,line,static_cast<DWORD>(strlen(line)),&written,nullptr)!=FALSE,"write host settings");}
+    void read(){
+        DWORD available=0;
+        while(PeekNamedPipe(output,nullptr,0,nullptr,&available,nullptr)&&available) {
+            char buffer[4096];DWORD count=0;
+            if(!ReadFile(output,buffer,std::min<DWORD>(sizeof(buffer),available),&count,nullptr)||!count) break;
+            data.append(buffer,count);std::cout.write(buffer,count).flush();
+        }
+    }
     void applied(int sequence){
         const auto expected="\"event\":\"applied\",\"sequence\":"+std::to_string(sequence)+",";
-        until([&]{DWORD available=0;if(PeekNamedPipe(output,nullptr,0,nullptr,&available,nullptr)&&available){char buffer[4096];DWORD count=0;ReadFile(output,buffer,std::min<DWORD>(sizeof(buffer),available),&count,nullptr);data.append(buffer,count);std::cout.write(buffer,count).flush();}
+        until([&]{read();
             if(data.find("\"event\":\"error\"")!=std::string::npos)throw std::runtime_error("native host: "+data);
             return data.find(expected)!=std::string::npos;},"native host did not confirm configuration");
+    }
+    void requireSingleError(std::string_view reply){
+        until([&]{read();return WaitForSingleObject(process,0)==WAIT_OBJECT_0;},"helper did not finish after timeout");
+        read();
+        auto first=data.find("\"event\":\"error\"");
+        require(first!=std::string::npos&&data.find(reply,first)!=std::string::npos&&
+            data.find("\"event\":\"error\"",first+1)==std::string::npos,"helper did not report exactly one expected timeout");
     }
     void crash(){TerminateProcess(process,99);}
     void close(){CloseHandle(input);input=nullptr;until([&]{return WaitForSingleObject(process,0)==WAIT_OBJECT_0;},"helper did not exit after EOF");}
@@ -99,6 +115,10 @@ int main() try {
     require(classify(L"Windows.UI.Xaml.Shapes.Rectangle",L"BackgroundFill",false)==Kind::None,"do not style unrelated windows");
     init_apartment(apartment_type::single_threaded);
     auto manager=xaml::Hosting::WindowsXamlManager::InitializeForCurrentThread();
+    {
+        Host absent;absent.send("1 1 64 40 52 1193046 25 1 8 0 0 0 1\n");
+        absent.requireSingleError("\"sequence\":1,\"code\":21");
+    }
     WNDCLASSW klass{};klass.lpfnWndProc=surface;klass.hInstance=GetModuleHandleW(nullptr);klass.lpszClassName=MainBarClass;RegisterClassW(&klass);
     HWND window=CreateWindowExW(0,MainBarClass,L"MagmPaper native test",WS_POPUP|WS_VISIBLE,0,0,500,48,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     require(window!=nullptr,"test window");
@@ -201,9 +221,17 @@ int main() try {
         require(primary.restore()&&secondary.restore()&&recycled.Width()==28,"shared snapshot can be reapplied after disable");
     }
     std::cout<<"PASS: direct XAML styling and restoration. Starting helper attachment."<<std::endl;
+    WNDCLASSW secondaryClass{};secondaryClass.lpfnWndProc=DefWindowProcW;secondaryClass.hInstance=GetModuleHandleW(nullptr);
+    secondaryClass.lpszClassName=SecondaryBarClass;RegisterClassW(&secondaryClass);
+    HWND secondary=CreateWindowExW(0,SecondaryBarClass,L"Secondary without XAML",WS_POPUP,0,0,500,48,nullptr,nullptr,secondaryClass.hInstance,nullptr);
+    require(secondary!=nullptr,"secondary taskbar fixture");
     {
         Host host;host.send("1 1 64 40 52 1193046 25 1 8 0 0 0 1\n");host.applied(1);
         require(frame.Height()==64&&icon.Width()==40,"external module changed real XAML elements");
+        RECT secondaryBounds{};GetWindowRect(secondary,&secondaryBounds);
+        require(secondaryBounds.bottom-secondaryBounds.top==MulDiv(64,GetDpiForWindow(secondary),96),
+            "the secondary window without XAML blocked initial attachment or missed the height change");
+        DestroyWindow(secondary);
         require(background.Fill().as<xaml::Media::SolidColorBrush>().Color().A==64,"external module background alpha");
         RECT actual{};GetWindowRect(window,&actual);require(actual.bottom-actual.top==MulDiv(64,GetDpiForWindow(window),96),"native taskbar window resized");
         int sequence=1;
@@ -277,6 +305,19 @@ int main() try {
         deferResizeAtHeight=styledHeight;host.crash();
         until([&]{return frame.Height()==48&&icon.Width()==24&&originalHeight();},"host crash did not restore taskbar height and XAML");
         std::cout<<"PASS: helper attachment and crash restoration."<<std::endl;
+    }
+    {
+        auto originalWidth=icon.Width();
+        Host delayed;delayed.send("1 1 60 32 48 3355443 50 0 0 0 0 0 1\n");delayed.applied(1);
+        delayed.send("2 1 64 40 52 1193046 25 1 8 0 0 0 1\n");
+        auto deadline=GetTickCount64()+5000;
+        // Do not dispatch the test surface's messages until the helper reports a timeout.
+        while(delayed.data.find("\"event\":\"error\"")==std::string::npos&&GetTickCount64()<deadline) {
+            delayed.read();Sleep(15);
+        }
+        require(delayed.data.find("\"event\":\"error\"")!=std::string::npos,"unresponsive taskbar did not reach the update deadline");
+        delayed.requireSingleError("\"sequence\":2,\"code\":258");
+        require(frame.Height()==48&&icon.Width()==originalWidth,"timeout did not restore the last native XAML state");
     }
     {
         Host restarted;restarted.send("1 1 60 32 48 3355443 50 0 0 0 0 0 1\n");restarted.applied(1);

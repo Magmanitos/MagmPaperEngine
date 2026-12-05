@@ -20,6 +20,25 @@ internal static class Win32
     }
     [StructLayout(LayoutKind.Sequential)] internal struct MonitorInfo { public uint Size; public Rect Monitor, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential)] internal struct AppBarData { public uint Size; public nint Window; public uint Callback, Edge; public Rect Rect; public nint Param; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] // INPUT with its x64 union at offset 8.
+    private struct KeyboardInput
+    {
+        [FieldOffset(0)] public uint Type;
+        [FieldOffset(8)] public ushort VirtualKey;
+        [FieldOffset(12)] public uint Flags;
+    }
+
+    internal static bool PressWindowsKey()
+    {
+        var down = new KeyboardInput { Type = 1, VirtualKey = 0x5b, Flags = 1 };
+        var up = down with { Flags = 3 };
+        uint sent = SendInput(2, [down, up], Marshal.SizeOf<KeyboardInput>());
+        if (sent == 1) _ = SendInput(1, [up], Marshal.SizeOf<KeyboardInput>());
+        return sent == 2;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, [In] KeyboardInput[] inputs, int size);
     [StructLayout(LayoutKind.Explicit, Size = 220)] private struct DeviceMode
     {
         [FieldOffset(68)] public ushort Size;

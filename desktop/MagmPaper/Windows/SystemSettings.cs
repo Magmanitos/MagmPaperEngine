@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 namespace MagmPaper.Windows;
 
-internal sealed record NativeTaskbarSettings(int Alignment, int Search, bool TaskView, bool Widgets, bool AutoHide);
+internal sealed record NativeTaskbarSettings(int Alignment, int Search, bool TaskView, bool Widgets, bool? AutoHide);
 internal sealed record LegacySizes(int Height = 48, int Icon = 24, int Button = 44, int SmallIcon = 16, int SmallButton = 32);
 
 internal sealed class SystemSettings
@@ -63,12 +63,20 @@ internal sealed class SystemSettings
     }
     private static uint AppBar(uint message, uint value = 0)
     {
-        var window = Win32.FindWindow("Shell_TrayWnd", null); if (window == 0) throw new IOException("Панель задач Windows сейчас недоступна.");
+        var window = Win32.FindWindow("Shell_TrayWnd", null);
+        if (window == 0 || Win32.SendMessageTimeout(window, 0, 0, 0, 0x22, 300, out _) == 0)
+            throw new IOException("Панель задач Windows сейчас не отвечает.");
         var data = new Win32.AppBarData { Size = (uint)Marshal.SizeOf<Win32.AppBarData>(), Window = window, Param = (nint)value };
         return (uint)Win32.SHAppBarMessage(message, ref data);
     }
-    public NativeTaskbarSettings ReadTaskbar() => new((int)(Read("alignment")?.GetValue<uint>() ?? 1), (int)(Read("search")?.GetValue<uint>() ?? 2),
-        (Read("taskView")?.GetValue<uint>() ?? 1) != 0, (Read("widgets")?.GetValue<uint>() ?? 1) != 0, Read("autoHide")!.GetValue<bool>());
+    public NativeTaskbarSettings ReadTaskbar()
+    {
+        bool? autoHide;
+        try { autoHide = Read("autoHide")!.GetValue<bool>(); }
+        catch (IOException) { autoHide = null; }
+        return new((int)(Read("alignment")?.GetValue<uint>() ?? 1), (int)(Read("search")?.GetValue<uint>() ?? 2),
+            (Read("taskView")?.GetValue<uint>() ?? 1) != 0, (Read("widgets")?.GetValue<uint>() ?? 1) != 0, autoHide);
+    }
     public bool CanRestoreLegacy => backup["sizes"] is not null;
     private void Persist() => DataFiles.Replace(file, backup.ToJsonString(DataFiles.Json));
     private static void SaveObject(string path, JsonObject values)
@@ -84,7 +92,7 @@ internal sealed class SystemSettings
         {
             // AppBar acknowledges the request before Explorer finishes moving
             // the bar. Let it process the change on its own thread.
-            for (int attempt = 0; attempt < 5; attempt++)
+            for (int attempt = 0; attempt < 10; attempt++)
             {
                 if (JsonNode.DeepEquals(Read(key), expected)) return true;
                 Thread.Sleep(50);
@@ -143,9 +151,7 @@ internal sealed class SystemSettings
 
         // ABM_SETSTATE already notifies the shell. Notify its taskbars directly
         // so the optional appearance module also drops its reserved work area.
-        foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
-            for (nint bar = 0; (bar = Win32.FindWindowEx(0, bar, name, null)) != 0;)
-                Win32.Broadcast(bar, 0x1a, 0, "TraySettings", 2, 120, out _);
+        Notify();
         layout?.RestoreAfterLayout(work);
     }
 
@@ -249,7 +255,12 @@ internal sealed class SystemSettings
         save();
         if (failures.Count > 0) throw new IOException(string.Join(" ", failures));
     }
-    private static void Notify() => Win32.Broadcast(0xffff, 0x1a, 0, "TraySettings", 2, 1000, out _);
+    private static void Notify()
+    {
+        foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+            for (nint bar = 0; (bar = Win32.FindWindowEx(0, bar, name, null)) != 0;)
+                Win32.Broadcast(bar, 0x1a, 0, "TraySettings", 0x22, 150, out _);
+    }
     public static bool StartupEnabled { get => ReadStartup(StartupName); set => WriteStartup(StartupName, value); }
     internal static bool ReadStartup(string name)
     {

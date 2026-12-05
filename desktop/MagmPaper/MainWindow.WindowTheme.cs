@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -16,6 +15,7 @@ public partial class MainWindow
     private WindowsWindowPalette windowPalette => windowsAppearance.Palette;
     private readonly SemaphoreSlim themeWrites = new(1);
     private bool fillingWindowsTheme, matchWindowsAccentToWallpaper;
+    private bool updatingWindowsTheme;
     private bool customWindowsPalette, applyWindowsAccent;
     private Dictionary<WindowsThemeSettings.Option, bool> windowsThemeOptions = new();
     private string themeBackground = "#27253B", systemAccent = "#0078D4";
@@ -97,6 +97,7 @@ public partial class MainWindow
             WindowsAnimationsInput.IsChecked = animation.ClientArea;
             WindowsMinimizeAnimationsInput.IsChecked = animation.Minimize;
             WindowsMenuMotionInput.SelectedIndex = (int)animation.Motion;
+            WindowsMenuMotionHint.Visibility = animation.MenuEnabled && !animation.VisualEffects ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception error) when (error is IOException or Win32Exception or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -185,8 +186,11 @@ public partial class MainWindow
         await ApplyWindowsSettingAsync(() => WindowsVisualSettings.SetMenuMotion(motion));
     }
 
-    private async Task ApplyWindowsSettingAsync(Action change, Action? save = null) => await RunAsync(async () =>
+    private async Task ApplyWindowsSettingAsync(Action change, Action? save = null)
     {
+        if (Quitting || updatingWindowsTheme) return;
+        updatingWindowsTheme = true;
+        WindowsThemeControls.IsEnabled = false;
         await themeWrites.WaitAsync();
         try
         {
@@ -195,12 +199,15 @@ public partial class MainWindow
             if (save is not null) { save(); SaveWindowPreferences(); }
             Status("Настройка Windows сохранена.");
         }
+        catch (Exception error) { if (!Quitting) Status(error.Message, true); }
         finally
         {
             themeWrites.Release();
             if (route == "windowTheme" && !Quitting) RefreshWindowsTheme();
+            updatingWindowsTheme = false;
+            WindowsThemeControls.IsEnabled = true;
         }
-    });
+    }
 
     private async void WindowsAccentClick(object sender, RoutedEventArgs e)
     {
@@ -337,14 +344,17 @@ public partial class MainWindow
 
     private void OpenWindowsStartClick(object sender, RoutedEventArgs e)
     {
-        if (Win32.FindWindow("Shell_TrayWnd", null) == 0)
-        {
-            Status("Меню «Пуск» недоступно.", true);
-            return;
-        }
-        const uint SystemCommand = 0x0112;
-        const uint OpenStart = 0xf130;
-        var hwnd = new WindowInteropHelper(this).Handle;
-        _ = Win32.SendMessageTimeout(hwnd, SystemCommand, OpenStart, 0, 2, 300, out _);
+        if (Win32.FindWindow("Shell_TrayWnd", null) == 0 || !Win32.PressWindowsKey())
+            Status("Не удалось открыть «Пуск». Попробуйте нажать клавишу Windows.", true);
+    }
+
+    private void PreviewWindowsMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void PreviewWindowsMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button || !button.IsVisible) return;
+        var pixel = button.PointToScreen(new Point(0, button.ActualHeight + 5));
+        var dpi = VisualTreeHelper.GetDpi(this);
+        SystemCommands.ShowSystemMenu(this, new Point(pixel.X / dpi.DpiScaleX, pixel.Y / dpi.DpiScaleY));
     }
 }

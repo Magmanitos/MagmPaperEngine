@@ -166,11 +166,20 @@ internal static class SmokeTests
             Assert(WindowsVisualSettings.ReadAnimations().Minimize != animation.Minimize,
                 "the Windows minimize animation control did not change the real system preference");
 
-            var motion = animation.Motion == WindowsVisualSettings.MenuMotion.Slide
-                ? WindowsVisualSettings.MenuMotion.Fade : WindowsVisualSettings.MenuMotion.Slide;
-            window.WindowsMenuMotionInput.SelectedIndex = (int)motion;
-            await Until(() => !window.Busy, "Windows menu motion did not finish updating");
-            Assert(WindowsVisualSettings.ReadAnimations().Motion == motion, "Windows did not retain the selected classic menu animation");
+            window.WindowsMenuMotionInput.ApplyTemplate();
+            var popup = (System.Windows.Controls.Primitives.Popup)window.WindowsMenuMotionInput.Template.FindName("PART_Popup", window.WindowsMenuMotionInput);
+            foreach (var (motion, expected) in new[]
+            {
+                (WindowsVisualSettings.MenuMotion.Off, System.Windows.Controls.Primitives.PopupAnimation.None),
+                (WindowsVisualSettings.MenuMotion.Slide, System.Windows.Controls.Primitives.PopupAnimation.Scroll),
+                (WindowsVisualSettings.MenuMotion.Fade, System.Windows.Controls.Primitives.PopupAnimation.Fade)
+            })
+            {
+                window.WindowsMenuMotionInput.SelectedIndex = (int)motion;
+                await Until(() => !window.Busy, "Windows menu motion did not finish updating");
+                Assert(WindowsVisualSettings.ReadAnimations().Motion == motion, "Windows did not retain the selected classic menu animation");
+                await Until(() => popup.PopupAnimation == expected, $"MagmPaper dropdown did not follow the Windows {motion} setting");
+            }
         }
         finally
         {
@@ -518,16 +527,20 @@ internal static class SmokeTests
         AssertDarkSurface(window, window.Gallery.Scroller, "wallpaper gallery after deactivation");
         CaptureWindow(window, Path.Combine(output, "inactive-interface.png"));
         window.Navigate("taskbar");
+        window.TaskbarSizeTab.IsChecked = true;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         AssertDarkSurface(window, window.HeightInput, "taskbar input while applying");
         window.PageContainer.IsEnabled = true; other.Close(); window.Activate();
         window.Navigate("wallpapers"); await Until(() => !window.Busy, "activation refresh did not complete");
         Assert(ReferenceEquals(collectionBeforeActivation, window.Gallery.Cards),
             "activation/navigation unnecessarily rebuilt the unchanged gallery");
-        window.Navigate("settings"); window.FpsInput.SelectedIndex = 1;
+        window.Navigate("settings"); window.SettingsPlaybackTab.IsChecked = true; window.FpsInput.SelectedIndex = 1;
         await Until(() => !window.Busy, "settings did not save"); Assert(window.Library.State.Settings.Fps == 30, "native performance preference lost");
         window.Navigate("taskbar");
+        window.TaskbarPage.MaxHeight = 320;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Assert(window.TaskbarSizeSection.IsVisible && !window.TaskbarLooksSection.IsVisible && !window.TaskbarBehaviorSection.IsVisible,
+            "taskbar sizes should be visible only on their own tab");
         if (window.TaskbarPage.ScrollableHeight > 80 && SystemParameters.WheelScrollLines != 0)
         {
             var wheelTarget = TextElements(window.TaskbarPage).First(text => text.Text == "Панель задач");
@@ -538,9 +551,9 @@ internal static class SmokeTests
             Assert(Math.Abs(window.TaskbarPage.VerticalOffset - expected) < 1, "mouse wheel did not smoothly scroll the page");
             window.TaskbarPage.ScrollToTop();
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            int alignment = window.AlignmentInput.SelectedIndex;
+            int iconEffect = window.IconEffectInput.SelectedIndex;
             var track = (System.Windows.Controls.Primitives.Track)window.HeightInput.Template.FindName("PART_Track", window.HeightInput);
-            foreach (var target in new UIElement[] { track.Thumb, window.ColorButton, window.AlignmentInput })
+            foreach (var target in new UIElement[] { track.Thumb, window.HeightInput, window.IconEffectInput })
             {
                 Assert(Wheel(target, -120), "taskbar field bypassed smooth page scrolling"); await Task.Delay(20);
             }
@@ -548,7 +561,7 @@ internal static class SmokeTests
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Assert(Math.Abs(window.TaskbarPage.VerticalOffset - Math.Min(window.TaskbarPage.ScrollableHeight, expected * 3)) < 1,
                 "wheel bursts over input controls lost distance or interrupted the animation");
-            Assert(window.AlignmentInput.SelectedIndex == alignment, "scrolling the page changed a closed dropdown value");
+            Assert(window.IconEffectInput.SelectedIndex == iconEffect, "scrolling the page changed a closed dropdown value");
             window.TaskbarPage.ScrollToTop();
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Wheel(wheelTarget, -120); window.Navigate("settings");
@@ -556,6 +569,7 @@ internal static class SmokeTests
             window.Navigate("taskbar"); window.TaskbarPage.ScrollToTop();
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         }
+        window.TaskbarPage.ClearValue(FrameworkElement.MaxHeightProperty);
         // Exercise the preview without sending a request to the real Explorer.
         var previewButton = (Border)window.TaskbarSampleIcons.Children[0];
         var previewIcon = (Border)previewButton.Child;
@@ -589,6 +603,7 @@ internal static class SmokeTests
         var draft = DataFiles.Read<AppearanceSettings>(Path.Combine(window.Library.DirectoryPath, "taskbar-appearance.json"));
         Assert(!draft.Enabled && draft.Height == 38 && draft.Icon == 30 && draft.Button == 54 && draft.Opacity == 43,
             "automatic appearance settings did not persist the last slider values");
+        window.TaskbarLooksTab.IsChecked = true;
         window.SetTaskbarColor("#ABCDEF", second: true);
         window.TaskbarMaterialInput.SelectedIndex = 1;
         Assert(window.TaskbarSample.Background is LinearGradientBrush gradient &&
@@ -619,6 +634,11 @@ internal static class SmokeTests
         window.WallpaperColorsInput.IsChecked = false;
         window.WallpaperColorsInput.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
         await window.FinishTaskbarUpdatesAsync();
+        window.TaskbarBehaviorTab.IsChecked = true;
+        await window.FinishTaskbarUpdatesAsync();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Assert(window.TaskbarBehaviorSection.IsVisible && !window.TaskbarSizeSection.IsVisible && !window.TaskbarLooksSection.IsVisible,
+            "Windows taskbar behavior is not reachable from its tab");
         window.AlignmentInput.IsDropDownOpen = true;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         var dropdown = (System.Windows.Controls.Primitives.Popup)window.AlignmentInput.Template.FindName("PART_Popup", window.AlignmentInput);
@@ -694,6 +714,7 @@ internal static class SmokeTests
         hotspot.Close();
 
         window.Navigate("settings");
+        window.SettingsGeneralTab.IsChecked = true;
         window.OpenUpdateNotesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var notes = window.OwnedWindows.OfType<Views.UpdateNotes>().Single();
         await Until(() => notes.IsVisible && notes.Opacity == 1, "changelog was not positioned after layout");
@@ -743,6 +764,8 @@ internal static class SmokeTests
         await Until(() => selectedSurface.Opacity == 0, "previous navigation item remained highlighted");
         await CheckSystemThemeAsync(window);
         window.Navigate("settings");
+        window.SettingsWindowsTab.IsChecked = true;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         CheckRoundedFrameBlur();
         await CheckToggleMotion(window.WindowBlurInput);
         window.WindowBlurInput.IsChecked = true;

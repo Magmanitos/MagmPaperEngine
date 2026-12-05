@@ -24,7 +24,7 @@ constexpr UINT_PTR RevisitTimer=0x4d47;
 constexpr UINT_PTR GeometryTimer=0x4d48;
 constexpr UINT_PTR RestoreTimer=0x4d49;
 constexpr UINT GeometryRetryInterval=60;
-constexpr ULONGLONG GeometryRetryWindow=360;
+constexpr ULONGLONG GeometryRetryWindow=900;
 const CLSID TapClass={0x0476aa92,0x2461,0x4c27,{0xb2,0xe2,0x86,0x6f,0x66,0x92,0x42,0x09}};
 // XAML's diagnostics lifetime interface: release each diagnostic handle once
 // discovery finishes. Keeping these handles would retain removed shell elements.
@@ -32,7 +32,7 @@ struct __declspec(uuid("735941a2-3ee3-495a-8da9-972627003075")) DiagnosticsLifet
     virtual HRESULT STDMETHODCALLTYPE UnregisterInstance(InstanceHandle)=0;
     virtual HRESULT STDMETHODCALLTYPE TryGetDispatcherQueueForObject(InstanceHandle,void**)=0;
 };
-struct Bar { HWND window; RECT original; UINT originalDpi=96; bool resized=false; RECT writtenWork{}; bool changedWork=false; };
+struct Bar { HWND window; RECT original; UINT originalDpi=96; bool resized=false; HMONITOR workMonitor=nullptr; LONG writtenBottom=0; };
 struct PendingElement { weak_ref<xaml::FrameworkElement> element; ULONGLONG deadline; };
 struct Context {
     HWND window=nullptr;
@@ -43,7 +43,8 @@ struct Context {
     Settings settings{};
     ULONGLONG geometryDeadline=0;
     ULONGLONG restorationDeadline=0;
-    bool revisitQueued=false;
+    LONG restoreErrors=0;
+    bool revisitQueued=false,updateQueued=false;
     com_ptr<DiagnosticsLifetime> lifetime;
     std::vector<InstanceHandle> releases;
 };
@@ -57,7 +58,7 @@ bool initialize(DWORD host=0) {
     if(!host) return false;
     if(shared) {
         if(!stopping||!observerStopped) return false;
-        for(auto& slot:shared->slots) if(slot.thread) return false;
+        for(auto& slot:shared->slots) if(slotWindow(slot,GetCurrentProcessId())) return false;
         if(hostWait) UnregisterWaitEx(hostWait,INVALID_HANDLE_VALUE);
         hostWait=nullptr;CloseHandle(hostProcess);hostProcess=nullptr;
         UnmapViewOfFile(shared);shared=nullptr;CloseHandle(mapping);mapping=nullptr;
@@ -65,28 +66,33 @@ bool initialize(DWORD host=0) {
     mapping=OpenFileMappingW(FILE_MAP_ALL_ACCESS,FALSE,mappingName(GetCurrentProcessId(),host).c_str());
     if(!mapping) return false;
     auto candidate=static_cast<Shared*>(MapViewOfFile(mapping,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared)));
-    if(!candidate||candidate->magic!=Magic||candidate->version!=Version) return false;
+    if(!candidate||candidate->magic!=Magic||candidate->version!=Version) {
+        if(candidate) UnmapViewOfFile(candidate);
+        CloseHandle(mapping);mapping=nullptr;return false;
+    }
     shared=candidate;stopping=false;
     HMODULE pin=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&initialize),&pin);
     hostProcess=OpenProcess(SYNCHRONIZE,FALSE,shared->hostPid);
     if(!hostProcess) {stopping=true;return false;}
     RegisterWaitForSingleObject(&hostWait,hostProcess,[](void*,BOOLEAN){
         stopping=true;
-        if(shared) for(auto& slot:shared->slots) if(slot.window) PostMessageW(reinterpret_cast<HWND>(slot.window),stopMessage,0,0);
+        if(shared) for(auto& slot:shared->slots)
+            if(auto window=slotWindow(slot,GetCurrentProcessId())) PostMessageW(window,stopMessage,0,0);
     },nullptr,INFINITE,WT_EXECUTEONLYONCE);
     return true;
 }
 bool restoreWorkArea(Bar& bar) {
-    if(!bar.changedWork) return true;
+    if(!bar.workMonitor) return true;
+    auto monitor=MonitorFromWindow(bar.window,MONITOR_DEFAULTTONEAREST);
     MONITORINFO info{sizeof(info)};
-    if(!GetMonitorInfoW(MonitorFromWindow(bar.window,MONITOR_DEFAULTTONEAREST),&info)) return false;
-    if(EqualRect(&info.rcWork,&bar.writtenWork)) {
+    if(!GetMonitorInfoW(monitor,&info)) return false;
+    if(monitor==bar.workMonitor&&info.rcWork.bottom==bar.writtenBottom) {
         APPBARDATA data{sizeof(data)};data.hWnd=bar.window;
         auto restored=restoredWorkArea(info.rcWork,info.rcMonitor,GetDpiForWindow(bar.window),
             bar.original.bottom-bar.original.top,bar.originalDpi,(SHAppBarMessage(ABM_GETSTATE,&data)&ABS_AUTOHIDE)!=0);
         if(!SystemParametersInfoW(SPI_SETWORKAREA,0,&restored,SPIF_SENDCHANGE)) return false;
     }
-    bar.changedWork=false;
+    bar.workMonitor=nullptr;
     return true;
 }
 void workArea(Bar& bar,const RECT& desired) {
@@ -101,12 +107,13 @@ void workArea(Bar& bar,const RECT& desired) {
     if(autoHide) {
         restoreWorkArea(bar);return;
     }
+    auto monitor=MonitorFromWindow(bar.window,MONITOR_DEFAULTTONEAREST);
     // Preserve other appbars and only adjust the bottom strip owned by Explorer.
     LONG originalTop=info.rcMonitor.bottom-MulDiv(bar.original.bottom-bar.original.top,GetDpiForWindow(bar.window),bar.originalDpi);
-    if(info.rcWork.bottom!=originalTop&&(!bar.changedWork||info.rcWork.bottom!=bar.writtenWork.bottom)) return;
+    if(info.rcWork.bottom!=originalTop&&(monitor!=bar.workMonitor||info.rcWork.bottom!=bar.writtenBottom)) return;
     RECT next=info.rcWork;next.bottom=desired.top;
     if(!EqualRect(&next,&info.rcWork)&&SystemParametersInfoW(SPI_SETWORKAREA,0,&next,SPIF_SENDCHANGE)) {
-        bar.writtenWork=next;bar.changedWork=true;
+        bar.workMonitor=monitor;bar.writtenBottom=next.bottom;
     }
 #endif
 }
@@ -179,7 +186,15 @@ LONG restoreElements(Context& ctx) {
 }
 void update(Context& ctx) {
     Settings value{};if(!shared||!read(shared,value)) return;
-    if(stopping) {value.enabled=0;value.iconEffect=0;}
+    if(stopping) return;
+    std::erase_if(ctx.bars,[](const auto& bar){return !bar.window;});
+    if(value.enabled&&!ctx.settings.enabled) for(auto& bar:ctx.bars) {
+        if(bar.resized) continue;
+        RECT original{};
+        if(auto dpi=GetDpiForWindow(bar.window);dpi&&GetWindowRect(bar.window,&original)) {
+            bar.original=original;bar.originalDpi=dpi;
+        }
+    }
     if(ctx.settings.sequence!=value.sequence||ctx.settings.enabled!=value.enabled) {
         KillTimer(ctx.window,GeometryTimer);
         ctx.geometryDeadline=0;
@@ -210,6 +225,9 @@ void update(Context& ctx) {
     InterlockedExchange(&ctx.slot->failureStage,stage);
     InterlockedExchange(&ctx.slot->applied,static_cast<LONG>(value.sequence));
 }
+void queueUpdate(Context& ctx) {
+    if(!ctx.updateQueued) ctx.updateQueued=PostMessageW(ctx.window,updateMessage,0,0)!=FALSE;
+}
 LRESULT CALLBACK barProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR data) {
     auto& ctx=*reinterpret_cast<Context*>(data);
     if(message==WM_WINDOWPOSCHANGING&&ctx.settings.enabled&&!stopping) {
@@ -224,11 +242,13 @@ LRESULT CALLBACK barProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_
         }
         return result;
     }
-    if(message==WM_DPICHANGED||message==WM_DISPLAYCHANGE||message==WM_SETTINGCHANGE) PostMessageW(ctx.window,updateMessage,0,0);
+    if(message==WM_DPICHANGED||message==WM_DISPLAYCHANGE||message==WM_SETTINGCHANGE) queueUpdate(ctx);
     if(message==WM_NCDESTROY) {
         RemoveWindowSubclass(window,barProcedure,1);
-        std::erase_if(ctx.bars,[&](const auto& bar){return bar.window==window;});
-        if(shared) InterlockedDecrement(&shared->bars);
+        for(auto& bar:ctx.bars) if(bar.window==window) bar.window=nullptr;
+        InterlockedDecrement(&ctx.slot->bars);
+        InterlockedCompareExchange64(&ctx.slot->primaryBar,0,reinterpret_cast<LONG64>(window));
+        queueUpdate(ctx);
     }
     return DefSubclassProc(window,message,wp,lp);
 }
@@ -273,6 +293,7 @@ LRESULT CALLBACK contextProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp) 
     if(!ctx) return DefWindowProcW(window,message,wp,lp);
     try {
         if(message==Revisit||(message==WM_TIMER&&wp==RevisitTimer)) {
+            if(stopping) return 0;
             bool refresh=message==Revisit;
             if(refresh) ctx->revisitQueued=false;
             auto pending=std::move(ctx->pending);ctx->pending.clear();
@@ -288,7 +309,10 @@ LRESULT CALLBACK contextProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp) 
             ctx->releases.clear();
             if(refresh) update(*ctx);return 0;
         }
-        if(message==updateMessage||(message==WM_TIMER&&wp==GeometryTimer)) {update(*ctx);return 0;}
+        if(message==updateMessage||(message==WM_TIMER&&wp==GeometryTimer)) {
+            if(message==updateMessage) ctx->updateQueued=false;
+            update(*ctx);return 0;
+        }
         if(message==stopMessage||(message==WM_TIMER&&wp==RestoreTimer)) {
             stopping=true;
             if(!ctx->restorationDeadline) {
@@ -296,18 +320,17 @@ LRESULT CALLBACK contextProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp) 
                 KillTimer(window,GeometryTimer);
                 ctx->settings.enabled=0;
                 ctx->restorationDeadline=GetTickCount64()+2000;
+                ctx->restoreErrors=restoreElements(*ctx);
             }
-            LONG errors=restoreElements(*ctx);
             LONG geometryError=0;
-            errors+=resizeBars(*ctx,false,&geometryError);
-            if(errors&&GetTickCount64()<ctx->restorationDeadline&&SetTimer(window,RestoreTimer,GeometryRetryInterval,nullptr)) return 0;
+            if(resizeBars(*ctx,false,&geometryError)&&GetTickCount64()<ctx->restorationDeadline&&SetTimer(window,RestoreTimer,GeometryRetryInterval,nullptr)) return 0;
             KillTimer(window,RestoreTimer);
-            InterlockedExchange(&ctx->slot->errorCode,errors?(geometryError?geometryError:E_FAIL):0);
+            InterlockedExchange(&ctx->slot->errorCode,geometryError?geometryError:ctx->restoreErrors?E_FAIL:0);
             for(auto& bar:ctx->bars) RemoveWindowSubclass(bar.window,barProcedure,1);
             ctx->elements.clear();ctx->pending.clear();
             if(ctx->lifetime) for(auto id:ctx->releases) ctx->lifetime->UnregisterInstance(id);
             ctx->releases.clear();
-            ctx->slot->window=0;InterlockedExchange(&ctx->slot->thread,0);
+            InterlockedExchange64(&ctx->slot->window,0);InterlockedExchange(&ctx->slot->thread,0);
             DestroyWindow(window);context=nullptr;delete ctx;return 0;
         }
     } catch(...) {if(ctx->slot) InterlockedIncrement(&ctx->slot->errors);}
@@ -317,12 +340,30 @@ Context* getContext() {
     if(context) return context;
     if(!initialize()) return nullptr;
     auto ctx=std::make_unique<Context>();
-    for(auto& slot:shared->slots) if(InterlockedCompareExchange(&slot.thread,GetCurrentThreadId(),0)==0) {ctx->slot=&slot;break;}
+    const auto owner=GetCurrentProcessId();
+    const LONG current=static_cast<LONG>(GetCurrentThreadId());
+    for(auto& slot:shared->slots) {
+        const LONG previous=slot.thread;
+        if(previous) {
+            if(!slot.window||slotWindow(slot,owner)) continue;
+            if(previous!=current) {
+                auto thread=OpenThread(SYNCHRONIZE,FALSE,static_cast<DWORD>(previous));
+                bool exited=thread?WaitForSingleObject(thread,0)==WAIT_OBJECT_0:GetLastError()==ERROR_INVALID_PARAMETER;
+                if(thread) CloseHandle(thread);
+                if(!exited) continue;
+            }
+        }
+        if(InterlockedCompareExchange(&slot.thread,current,previous)!=previous) continue;
+        InterlockedExchange64(&slot.window,0);InterlockedExchange64(&slot.primaryBar,0);
+        slot.applied=0;slot.frames=0;slot.icons=0;slot.backgrounds=0;
+        slot.errors=0;slot.errorCode=0;slot.failureStage=0;slot.bars=0;
+        ctx->slot=&slot;break;
+    }
     if(!ctx->slot) return nullptr;
     WNDCLASSW klass{};klass.lpfnWndProc=contextProcedure;klass.hInstance=module;klass.lpszClassName=L"MagmPaperTaskbar.Thread.1";RegisterClassW(&klass);
     ctx->window=CreateWindowExW(0,klass.lpszClassName,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,module,ctx.get());
     if(!ctx->window) {InterlockedExchange(&ctx->slot->thread,0);return nullptr;}
-    ctx->slot->window=reinterpret_cast<uint64_t>(ctx->window);read(shared,ctx->settings);
+    InterlockedExchange64(&ctx->slot->window,reinterpret_cast<LONG64>(ctx->window));read(shared,ctx->settings);
     context=ctx.release();return context;
 }
 // Documented XAML diagnostics callback, independent of Windhawk and symbol hooks.
@@ -425,7 +466,11 @@ extern "C" __declspec(dllexport) LRESULT CALLBACK MagmTaskbarHook(int code,WPARA
                 if(wcscmp(name,MainBarClass)==0||wcscmp(name,SecondaryBarClass)==0) {
                     RECT rect{};GetWindowRect(message->hwnd,&rect);
                     if(rect.right-rect.left>rect.bottom-rect.top&&SetWindowSubclass(message->hwnd,barProcedure,1,reinterpret_cast<DWORD_PTR>(ctx))) {
-                        ctx->bars.push_back({message->hwnd,rect,GetDpiForWindow(message->hwnd)});InterlockedIncrement(&shared->bars);
+                        auto dpi=GetDpiForWindow(message->hwnd);
+                        ctx->bars.push_back({message->hwnd,rect,dpi?dpi:96});
+                        InterlockedIncrement(&ctx->slot->bars);
+                        if(wcscmp(name,MainBarClass)==0) InterlockedExchange64(&ctx->slot->primaryBar,reinterpret_cast<LONG64>(message->hwnd));
+                        queueUpdate(*ctx);
                         // XAML diagnostics remains in Explorer after a helper exits. Reuse
                         // that service with a fresh observer instead of reinjecting its TAP.
                         if(observerStopped&&treeService) {

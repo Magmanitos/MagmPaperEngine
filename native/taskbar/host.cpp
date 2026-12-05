@@ -1,11 +1,10 @@
 #include "protocol.h"
+#include <oleacc.h>
 #include <xamlom.h>
 #include <shellapi.h>
 #include <iostream>
 #include <sstream>
-#include <vector>
 #include <thread>
-#include <mutex>
 #include <memory>
 #include <iterator>
 #include <string_view>
@@ -16,69 +15,86 @@ HWND window=nullptr;
 HMODULE library=nullptr;
 HANDLE mapping=nullptr,parent=nullptr,parentWait=nullptr;
 Shared* shared=nullptr;
-DWORD explorer=0;
+DWORD explorer=0,diagnosticsPid=0;
+HWND primaryBar=nullptr;
 Settings desired{};
-bool connected=false,diagnosticsPending=false,closing=false;
-LONG shutdownError=0;
-ULONGLONG deadline=0;
+bool connected=false,closing=false;
+LONG shutdownError=0,diagnosticError=0;
+ULONGLONG connectDeadline=0,applyDeadline=0,stopDeadline=0,nextHook=0,nextDiagnostics=0;
 UINT taskbarCreated=0,attachMessage=0,updateMessage=0,stopMessage=0;
 constexpr UINT Configure=WM_APP+1,Attach=WM_APP+2,DiagnosticResult=WM_APP+3;
+constexpr UINT_PTR ConnectTimer=1,ApplyTimer=2,StopTimer=3;
+#ifdef MAGM_HARNESS
+constexpr ULONGLONG ConnectTimeout=5000,ApplyTimeout=1700;
+#else
+constexpr ULONGLONG ConnectTimeout=12000,ApplyTimeout=4000;
+#endif
 std::wstring pluginPath;
-std::mutex outputLock;
-void event(const char* name,uint32_t sequence=0,LONG code=0) {
-    std::lock_guard lock(outputLock);
-    LONG frames=0,icons=0,backgrounds=0,errors=0,nativeError=0,failureStage=0;
-    if(shared) for(auto& slot:shared->slots) {
-        frames+=slot.frames;icons+=slot.icons;backgrounds+=slot.backgrounds;errors+=slot.errors;
-        if(slot.errorCode&&!nativeError) {nativeError=slot.errorCode;failureStage=slot.failureStage;}
+
+struct ShellState {
+    LONG frames=0,icons=0,backgrounds=0,errors=0,code=0,stage=0;
+    bool primaryAttached=false,allApplied=true;
+    bool hasVisuals(const Settings& settings) const {
+        return (!settings.enabled&&!settings.iconEffect)||
+            (icons>0&&(!settings.enabled||(frames>0&&backgrounds>0)));
     }
+};
+ShellState inspectShell() {
+    ShellState state;
+    if(shared) for(auto& slot:shared->slots) {
+        if(!slotWindow(slot,explorer)) continue;
+        state.primaryAttached|=primaryBar&&reinterpret_cast<HWND>(slot.primaryBar)==primaryBar;
+        state.frames+=slot.frames;state.icons+=slot.icons;state.backgrounds+=slot.backgrounds;
+        if(!slot.bars&&!slot.frames&&!slot.icons&&!slot.backgrounds) continue;
+        bool applied=slot.applied>=static_cast<LONG>(desired.sequence);
+        state.allApplied&=applied;
+        if(applied) {
+            state.errors+=slot.errors;
+            if(slot.errorCode&&!state.code) {state.code=slot.errorCode;state.stage=slot.failureStage;}
+        }
+    }
+    return state;
+}
+void event(const char* name,uint32_t sequence=0,LONG code=0) {
+    auto state=inspectShell();
     std::cout<<"{\"event\":\""<<name<<"\",\"sequence\":"<<sequence<<",\"code\":"<<code
-        <<",\"frames\":"<<frames<<",\"icons\":"<<icons<<",\"backgrounds\":"<<backgrounds<<",\"errors\":"<<errors
-        <<",\"nativeError\":"<<nativeError<<",\"failureStage\":"<<failureStage<<",\"diagnosticError\":"<<(shared?shared->error:0)<<"}"<<std::endl;
+        <<",\"frames\":"<<state.frames<<",\"icons\":"<<state.icons<<",\"backgrounds\":"<<state.backgrounds
+        <<",\"errors\":"<<state.errors<<",\"nativeError\":"<<state.code<<",\"failureStage\":"<<state.stage
+        <<",\"diagnosticError\":"<<(shared&&shared->error?shared->error:diagnosticError)<<"}"<<std::endl;
 }
 void signal(UINT message) {
-    if(shared) for(auto& slot:shared->slots) if(slot.window) PostMessageW(reinterpret_cast<HWND>(slot.window),message,0,0);
+    if(shared) for(auto& slot:shared->slots)
+        if(auto target=slotWindow(slot,explorer)) PostMessageW(target,message,0,0);
 }
 void releaseMapping() {
     if(shared) {UnmapViewOfFile(shared);shared=nullptr;}
     if(mapping) {CloseHandle(mapping);mapping=nullptr;}
 }
-bool sameShell(HWND bar) {DWORD pid=0;GetWindowThreadProcessId(bar,&pid);return pid==explorer;}
-void hookBars() {
-    auto hook=reinterpret_cast<HOOKPROC>(GetProcAddress(library,"MagmTaskbarHook"));
-    if(!hook) return;
-    EnumWindows([](HWND bar,LPARAM address)->BOOL {
-        wchar_t name[64]{};GetClassNameW(bar,name,64);
-        if((wcscmp(name,MainBarClass)&&wcscmp(name,SecondaryBarClass))||!sameShell(bar)) return TRUE;
-        DWORD thread=GetWindowThreadProcessId(bar,nullptr);
-        HHOOK handle=SetWindowsHookExW(WH_CALLWNDPROC,reinterpret_cast<HOOKPROC>(address),library,thread);
-        if(handle) {
-            DWORD_PTR result=0;SendMessageTimeoutW(bar,attachMessage,GetCurrentProcessId(),0,SMTO_ABORTIFHUNG,2000,&result);
-            UnhookWindowsHookEx(handle);
-        }
-        return TRUE;
-    },reinterpret_cast<LPARAM>(hook));
+bool isTaskbar(HWND bar) {
+    wchar_t name[64]{};GetClassNameW(bar,name,64);
+    return wcscmp(name,MainBarClass)==0||wcscmp(name,SecondaryBarClass)==0;
 }
-void attach() {
-    if(closing||diagnosticsPending) return;
-    HWND bar=FindWindowW(MainBarClass,nullptr);DWORD pid=0;
-    if(!bar) {SetTimer(window,1,500,nullptr);return;}
-    GetWindowThreadProcessId(bar,&pid);
-    if(shared&&pid==explorer&&connected) {hookBars();return;}
-    if(!shared||pid!=explorer) {
-    connected=false;releaseMapping();explorer=pid;
-    mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(Shared),mappingName(pid,GetCurrentProcessId()).c_str());
-    if(!mapping||GetLastError()==ERROR_ALREADY_EXISTS) {event("error",desired.sequence,ERROR_ALREADY_EXISTS);return;}
-    shared=static_cast<Shared*>(MapViewOfFile(mapping,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared)));
-    if(!shared) {event("error",desired.sequence,GetLastError());return;}
-    new(shared) Shared{};shared->hostPid=GetCurrentProcessId();
-    auto probe=desired;probe.enabled=0;probe.iconEffect=0;probe.sequence=0;publish(shared,probe);
+void hookBar(HWND bar) {
+    DWORD pid=0;
+    DWORD thread=GetWindowThreadProcessId(bar,&pid);
+    if(!thread||pid!=explorer) return;
+    auto procedure=reinterpret_cast<HOOKPROC>(GetProcAddress(library,"MagmTaskbarHook"));
+    if(!procedure) return;
+    if(auto hook=SetWindowsHookExW(WH_CALLWNDPROC,procedure,library,thread)) {
+        DWORD_PTR result=0;
+        SendMessageTimeoutW(bar,attachMessage,GetCurrentProcessId(),0,SMTO_ABORTIFHUNG|SMTO_BLOCK,200,&result);
+        UnhookWindowsHookEx(hook);
     }
-    hookBars();
-    if(!shared->bars) {SetTimer(window,1,200,nullptr);return;}
-    deadline=GetTickCount64()+12000;SetTimer(window,2,100,nullptr);
-    if(shared->observing) return;
-    diagnosticsPending=true;
+}
+void hookBars() {
+    if(primaryBar) hookBar(primaryBar);
+    EnumWindows([](HWND bar,LPARAM)->BOOL {
+        if(bar!=primaryBar&&isTaskbar(bar)) hookBar(bar);
+        return TRUE;
+    },0);
+}
+void startDiagnostics(DWORD pid) {
+    diagnosticsPid=pid;
     std::thread([pid]{
         HRESULT result=E_NOINTERFACE;
         HMODULE xaml=LoadLibraryExW(L"Windows.UI.Xaml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -94,70 +110,139 @@ void attach() {
             }
             FreeLibrary(xaml);
         }
-        PostMessageW(window,DiagnosticResult,0,result);
+        PostMessageW(window,DiagnosticResult,pid,result);
     }).detach();
 }
-void apply() {
-    if(!connected||!shared) return;
-    publish(shared,desired);signal(updateMessage);
-    // Poll only while a request is in flight, at roughly one display frame.
-    deadline=GetTickCount64()+5000;SetTimer(window,3,16,nullptr);
-}
 void stop() {
-    if(closing) return;closing=true;
-    KillTimer(window,1);KillTimer(window,2);KillTimer(window,3);
-    if(shared) {auto off=desired;off.enabled=0;off.iconEffect=0;off.sequence++;publish(shared,off);signal(stopMessage);}
-    // Wait asynchronously for UI threads to restore before the host exits.
-    deadline=GetTickCount64()+4000;SetTimer(window,4,50,nullptr);
+    if(closing) return;
+    closing=true;
+    KillTimer(window,ConnectTimer);KillTimer(window,ApplyTimer);
+    if(shared) {
+        auto off=desired;off.enabled=0;off.iconEffect=0;
+        publish(shared,off);signal(stopMessage);
+    }
+    stopDeadline=GetTickCount64()+4000;
+    SetTimer(window,StopTimer,50,nullptr);
+}
+void failConnection(LONG code) {
+    event("error",desired.sequence,code);
+    stop();
+}
+bool mapShell(DWORD pid) {
+    signal(stopMessage);
+    releaseMapping();
+    explorer=pid;diagnosticsPid=0;diagnosticError=0;nextHook=0;nextDiagnostics=0;
+    mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(Shared),mappingName(pid,GetCurrentProcessId()).c_str());
+    if(!mapping||GetLastError()==ERROR_ALREADY_EXISTS) return false;
+    shared=static_cast<Shared*>(MapViewOfFile(mapping,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared)));
+    if(!shared) return false;
+    new(shared) Shared{};shared->hostPid=GetCurrentProcessId();
+    return true;
+}
+void apply() {
+    publish(shared,desired);signal(updateMessage);
+    applyDeadline=GetTickCount64()+ApplyTimeout;
+    SetTimer(window,ApplyTimer,20,nullptr);
+}
+void checkConnection() {
+    auto now=GetTickCount64();
+    HWND bar=FindWindowW(MainBarClass,nullptr);
+    DWORD pid=0;
+    if(!bar||!GetWindowThreadProcessId(bar,&pid)) {
+        primaryBar=nullptr;
+        if(now>=connectDeadline) failConnection(ERROR_NOT_READY);
+        return;
+    }
+    if(!shared||pid!=explorer) {
+        if(!mapShell(pid)) {failConnection(GetLastError());return;}
+    }
+    if(primaryBar!=bar) {primaryBar=bar;nextHook=0;}
+    auto state=inspectShell();
+    if(!state.primaryAttached&&now>=nextHook) {
+        hookBars();
+        nextHook=GetTickCount64()+400;
+        state=inspectShell();
+    }
+    if(shared->error) {failConnection(shared->error);return;}
+    if(state.primaryAttached&&state.hasVisuals(desired)) {
+        KillTimer(window,ConnectTimer);
+        connectDeadline=0;connected=true;
+        event("ready",desired.sequence);apply();
+    } else if(now>=connectDeadline) {
+        auto code=!state.primaryAttached?WAIT_TIMEOUT:diagnosticError?diagnosticError:ERROR_NOT_SUPPORTED;
+        failConnection(code);
+    } else if(state.primaryAttached&&!shared->observing&&!diagnosticsPid&&now>=nextDiagnostics) {
+        startDiagnostics(pid);
+    }
+}
+void connect() {
+    if(connectDeadline) return;
+    connected=false;
+    KillTimer(window,ApplyTimer);
+    applyDeadline=0;
+    connectDeadline=GetTickCount64()+ConnectTimeout;
+    SetTimer(window,ConnectTimer,120,nullptr);
+    event("connecting",desired.sequence);
+    checkConnection();
+}
+bool primaryAvailable(const ShellState& state) {
+    return state.primaryAttached&&primaryBar==FindWindowW(MainBarClass,nullptr);
 }
 LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==Configure) {
         std::unique_ptr<Settings> next(reinterpret_cast<Settings*>(lp));
         if(closing) return 0;
         desired=*next;
-        if(connected) apply();else attach();return 0;
+        if(connected&&primaryAvailable(inspectShell())) apply();
+        else connect();
+        return 0;
     }
-    if(msg==Attach||msg==taskbarCreated) {attach();return 0;}
+    if(msg==Attach||msg==taskbarCreated) {
+        if(!closing&&desired.sequence) {
+            if(connected&&primaryAvailable(inspectShell())) {
+                if(msg==Attach&&wp) hookBar(reinterpret_cast<HWND>(wp));
+                else hookBars();
+            } else connect();
+        }
+        return 0;
+    }
     if(msg==DiagnosticResult) {
-        diagnosticsPending=false;
-        if(FAILED(static_cast<HRESULT>(lp))) {KillTimer(hwnd,2);event("error",desired.sequence,static_cast<LONG>(lp));}
+        if(wp==diagnosticsPid) {
+            diagnosticsPid=0;
+            diagnosticError=FAILED(static_cast<HRESULT>(lp))?static_cast<LONG>(lp):0;
+            nextDiagnostics=GetTickCount64()+1000;
+        }
         return 0;
     }
     if(msg==WM_CLOSE) {stop();return 0;}
     if(msg==WM_TIMER) {
-        if(wp==1) {KillTimer(hwnd,1);attach();}
-        if(wp==2) {
-            LONG frames=0,icons=0,backgrounds=0;for(auto& slot:shared->slots) {frames+=slot.frames;icons+=slot.icons;backgrounds+=slot.backgrounds;}
-            if(shared->error) {KillTimer(hwnd,2);event("error",desired.sequence,shared->error);stop();}
-            else if(shared->bars&&frames>=shared->bars&&icons>0&&(!desired.enabled||backgrounds>0)) {KillTimer(hwnd,2);connected=true;event("ready",desired.sequence);apply();}
-            else if(GetTickCount64()>deadline) {KillTimer(hwnd,2);event("error",desired.sequence,ERROR_NOT_SUPPORTED);stop();}
+        if(wp==ConnectTimer&&!closing&&connectDeadline) checkConnection();
+        if(wp==ApplyTimer&&!closing&&connected&&applyDeadline) {
+            auto state=inspectShell();
+            if(!primaryAvailable(state)) connect();
+            else if(state.allApplied&&(state.errors||state.hasVisuals(desired))) {
+                KillTimer(hwnd,ApplyTimer);
+                applyDeadline=0;
+                event(state.errors?"error":"applied",desired.sequence,state.errors?(state.code?state.code:ERROR_INVALID_DATA):0);
+            } else if(GetTickCount64()>=applyDeadline) failConnection(WAIT_TIMEOUT);
         }
-        if(wp==3) {
-            bool done=true;LONG errors=0,code=0;
-            for(auto& slot:shared->slots) if(slot.thread) {
-                done&=slot.applied>=static_cast<LONG>(desired.sequence);errors+=slot.errors;
-                if(slot.errorCode&&!code) code=slot.errorCode;
-            }
-            if(done) {KillTimer(hwnd,3);event(errors?"error":"applied",desired.sequence,errors?(code?code:ERROR_INVALID_DATA):0);}
-            else if(GetTickCount64()>deadline) {KillTimer(hwnd,3);event("error",desired.sequence,WAIT_TIMEOUT);}
-        }
-        if(wp==4) {
+        if(wp==StopTimer) {
             bool done=true;
-            if(shared) for(auto& slot:shared->slots) done&=slot.thread==0;
-            if(done||GetTickCount64()>deadline) {
+            if(shared) for(auto& slot:shared->slots) done&=slotWindow(slot,explorer)==nullptr;
+            if(done||GetTickCount64()>=stopDeadline) {
                 if(!done) shutdownError=WAIT_TIMEOUT;
-                else if(shared) for(auto& slot:shared->slots) if(slot.errorCode) {shutdownError=slot.errorCode;break;}
-                KillTimer(hwnd,4);event("stopped",0,shutdownError);DestroyWindow(hwnd);PostQuitMessage(0);
+                else if(shared) for(auto& slot:shared->slots) if(slot.errorCode&&!slot.thread) {shutdownError=slot.errorCode;break;}
+                KillTimer(hwnd,StopTimer);event("stopped",0,shutdownError);DestroyWindow(hwnd);PostQuitMessage(0);
             }
         }
         return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
-void CALLBACK shellEvent(HWINEVENTHOOK,DWORD eventId,HWND bar,LONG object,LONG,DWORD,DWORD) {
-    if(object!=OBJID_WINDOW||closing) return;
-    wchar_t name[64]{};GetClassNameW(bar,name,64);
-    if(eventId==EVENT_OBJECT_CREATE&&(!wcscmp(name,MainBarClass)||!wcscmp(name,SecondaryBarClass))) PostMessageW(window,Attach,0,0);
+void CALLBACK shellEvent(HWINEVENTHOOK,DWORD eventId,HWND bar,LONG object,LONG child,DWORD,DWORD) {
+    if(object!=OBJID_WINDOW||child!=CHILDID_SELF||closing) return;
+    if(eventId==EVENT_OBJECT_CREATE&&isTaskbar(bar)) PostMessageW(window,Attach,reinterpret_cast<WPARAM>(bar),0);
+    if(eventId==EVENT_OBJECT_DESTROY&&bar==primaryBar) PostMessageW(window,Attach,0,0);
 }
 
 int watchColors(wchar_t const* pidText,wchar_t const* tokenText) {
@@ -208,7 +293,7 @@ int wmain(int argc,wchar_t** argv) {
     window=CreateWindowExW(WS_EX_TOOLWINDOW,klass.lpszClassName,L"",WS_POPUP,0,0,0,0,nullptr,nullptr,klass.hInstance,nullptr);
     if(!window) return 5;
     RegisterWaitForSingleObject(&parentWait,parent,[](void*,BOOLEAN){PostMessageW(window,WM_CLOSE,0,0);},nullptr,INFINITE,WT_EXECUTEONLYONCE);
-    HWINEVENTHOOK hook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_CREATE,nullptr,shellEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
+    HWINEVENTHOOK hook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_DESTROY,nullptr,shellEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
     std::thread([]{
         std::string line;
         while(std::getline(std::cin,line)) {

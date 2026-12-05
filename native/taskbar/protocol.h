@@ -14,11 +14,11 @@ inline constexpr wchar_t MainBarClass[]=L"Shell_TrayWnd";
 inline constexpr wchar_t SecondaryBarClass[]=L"Shell_SecondaryTrayWnd";
 inline constexpr wchar_t PluginName[]=L"MagmTaskbar.dll";
 #endif
-constexpr uint32_t Magic=0x4d475431, Version=7;
+constexpr uint32_t Magic=0x4d475431, Version=8;
 constexpr size_t MaxThreads=16;
-inline constexpr wchar_t AttachMessage[]=L"MagmPaper.Taskbar.Attach.7";
-inline constexpr wchar_t UpdateMessage[]=L"MagmPaper.Taskbar.Update.7";
-inline constexpr wchar_t StopMessage[]=L"MagmPaper.Taskbar.Stop.7";
+inline constexpr wchar_t AttachMessage[]=L"MagmPaper.Taskbar.Attach.8";
+inline constexpr wchar_t UpdateMessage[]=L"MagmPaper.Taskbar.Update.8";
+inline constexpr wchar_t StopMessage[]=L"MagmPaper.Taskbar.Stop.8";
 // No paths, executable code or arbitrary property names travel over this protocol.
 struct Settings {
     uint32_t sequence=0, enabled=0, height=48, icon=24, button=44;
@@ -28,11 +28,12 @@ struct Settings {
 struct Slot {
     volatile LONG thread=0, applied=0, frames=0, icons=0, backgrounds=0, errors=0;
     volatile LONG errorCode=0, failureStage=0; // 1: XAML, 2: HWND, 3: restoration
-    uint64_t window=0;
+    volatile LONG bars=0;
+    volatile LONG64 window=0, primaryBar=0;
 };
 struct Shared {
     uint32_t magic=Magic, version=Version, hostPid=0;
-    volatile LONG generation=0, stopped=0, error=0, bars=0, observing=0;
+    volatile LONG generation=0, error=0, observing=0;
     Settings settings{};
     Slot slots[MaxThreads]{};
 };
@@ -41,7 +42,14 @@ inline bool valid(const Settings& s) {
         s.icon>=16&&s.icon<=64&&s.icon+8<=s.height&&s.button>=28&&s.button<=100&&s.button>=s.icon&&
         s.color<=0xffffff&&s.opacity<=100&&s.hideWidgets<=1&&s.radius<=24&&s.glass<=2&&s.glassColor<=0xffffff&&s.iconEffect<=3&&s.glassOutline<=1;
 }
-inline std::wstring mappingName(DWORD pid,DWORD host) { return L"Local\\MagmPaper.Taskbar.7."+std::to_wstring(pid)+L"."+std::to_wstring(host); }
+inline std::wstring mappingName(DWORD pid,DWORD host) { return L"Local\\MagmPaper.Taskbar.8."+std::to_wstring(pid)+L"."+std::to_wstring(host); }
+inline HWND slotWindow(const Slot& slot,DWORD owner) {
+    const LONG thread=slot.thread;
+    auto window=reinterpret_cast<HWND>(slot.window);
+    DWORD pid=0;
+    if(!thread||!window||GetWindowThreadProcessId(window,&pid)!=static_cast<DWORD>(thread)||pid!=owner) return nullptr;
+    return window;
+}
 inline void publish(Shared* shared,const Settings& settings) {
     InterlockedIncrement(&shared->generation);MemoryBarrier();shared->settings=settings;
     MemoryBarrier();InterlockedIncrement(&shared->generation);
